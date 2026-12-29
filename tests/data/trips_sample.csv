@@ -1,0 +1,19 @@
+started_at,ended_at,duration,start_station_id,start_station_name,start_station_description,start_station_latitude,start_station_longitude,end_station_id,end_station_name,end_station_description,end_station_latitude,end_station_longitude
+2026-06-01 05:10:00.000000+00:00,2026-06-01 05:20:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-01 05:30:00.000000+00:00,2026-06-01 05:42:00.000000+00:00,720,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-01 06:05:00.000000+00:00,2026-06-01 06:15:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,3,Tøyen,ved torget,59.915,10.770
+2026-06-01 06:20:00.000000+00:00,2026-06-01 06:30:00.000000+00:00,600,3,Tøyen,ved torget,59.915,10.770,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-01 15:00:00.000000+00:00,2026-06-01 15:10:00.000000+00:00,600,2,Aker Brygge,ved fergene,59.911,10.730,1,Majorstuen,ved T-banen,59.929,10.716
+2026-06-02 05:15:00.000000+00:00,2026-06-02 05:25:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-02 06:40:00.000000+00:00,2026-06-02 06:50:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-02 06:55:00.000000+00:00,2026-06-02 07:05:00.000000+00:00,600,2,Aker Brygge,ved fergene,59.911,10.730,3,Tøyen,ved torget,59.915,10.770
+2026-06-02 14:00:00.000000+00:00,2026-06-02 14:20:00.000000+00:00,1200,2,Aker Brygge,ved fergene,59.911,10.730,1,Majorstuen,ved T-banen,59.929,10.716
+2026-06-06 09:00:00.000000+00:00,2026-06-06 09:30:00.000000+00:00,1800,2,Aker Brygge,ved fergene,59.911,10.730,3,Tøyen,ved torget,59.915,10.770
+2026-06-06 10:00:00.000000+00:00,2026-06-06 10:15:00.000000+00:00,900,3,Tøyen,ved torget,59.915,10.770,1,Majorstuen,ved T-banen,59.929,10.716
+2026-06-06 05:30:00.000000+00:00,2026-06-06 05:40:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-01 08:00:00.000000+00:00,2026-06-01 08:00:30.000000+00:00,30,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-01 05:10:00.000000+00:00,2026-06-01 05:20:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-02 10:00:00.000000+00:00,2026-06-02 10:10:00.000000+00:00,900,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-02 11:00:00.000000+00:00,2026-06-02 11:10:00.000000+00:00,600,9,Bergen,feil by,60.390,5.320,1,Majorstuen,ved T-banen,59.929,10.716
+not-a-date,2026-06-02 12:10:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,2,Aker Brygge,ved fergene,59.911,10.730
+2026-06-02 13:00:00.000000+00:00,2026-06-02 13:10:00.000000+00:00,600,1,Majorstuen,ved T-banen,59.929,10.716,,,,,

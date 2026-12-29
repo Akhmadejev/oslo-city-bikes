@@ -1,0 +1,6 @@
+started_at,ended_at,duration,start_station_id,start_station_name,start_station_description,start_station_latitude,start_station_longitude,end_station_id,end_station_name,end_station_description,end_station_latitude,end_station_longitude
+2026-04-30 22:00:00.681000+00:00,2026-04-30 22:21:41.912000+00:00,1301,623,7. juni-plassen,langs Henrik Ibsens gate,59.91508,10.730589,583,Galgeberg,langs St. Halvards gate,59.907076,10.779164
+2026-04-30 22:00:43.514000+00:00,2026-04-30 22:10:38.192000+00:00,595,1009,Borgenveien,ved Holmenveien,59.942742,10.703833,588,Meltzers gate,langs Skovveien,59.918014,10.718435
+2026-04-30 22:01:50.633000+00:00,2026-04-30 22:10:51.276000+00:00,541,424,Birkelunden,langs Seilduksgata,59.925611,10.760926,512,Ensjø T-bane,langs Ensjøveien,59.913189,10.789761
+2026-04-30 22:02:03.029000+00:00,2026-04-30 22:23:55.032000+00:00,1312,463,Schous plass trikkestopp,ved biblioteket,59.920728,10.759486,382,Stensgata,ved trikkestoppet,59.929586,10.732839
+2026-04-30 22:02:08.491000+00:00,2026-04-30 22:10:21.760000+00:00,493,620,Bislettgata,ved Sofies Gate,59.923774,10.734713,568,Frognerveien,ved Vestheimgata,59.917085,10.71288
