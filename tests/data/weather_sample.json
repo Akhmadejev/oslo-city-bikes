@@ -1,0 +1,12 @@
+{
+  "latitude": 59.8594,
+  "longitude": 10.808314,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "hourly_units": {"time": "iso8601", "temperature_2m": "°C", "precipitation": "mm"},
+  "hourly": {
+    "time": ["2026-06-01T05:00", "2026-06-01T06:00", "2026-06-01T08:00", "2026-06-01T22:00", "2026-11-16T06:00"],
+    "temperature_2m": [10.0, 12.0, 16.0, 11.0, 2.0],
+    "precipitation": [0.0, 2.0, 1.0, 0.5, null]
+  }
+}
