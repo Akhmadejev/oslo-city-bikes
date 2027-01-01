@@ -345,3 +345,63 @@ def save_map(figure: Figure, path: Path) -> None:
     figure.savefig(buffer, dpi=120, format="png")
     with Image.open(buffer) as picture:
         picture.convert("RGB").quantize(256, dither=Image.Dither.NONE).save(path, optimize=True)
+
+
+def route_map_figure(
+    stations: list[dict],
+    lines: list[list[tuple[float, float]]],
+    basemap: Basemap | None = None,
+    credit: str = "",
+) -> Figure:
+    """Map of where the van takes bikes and where it leaves them, with its route.
+
+    stations has one row for every station, with the bikes the van takes from it
+    through the day as net_outflow_per_day, so that a station the van empties is
+    drawn like one that loses bikes. lines has what each van drives along, as
+    latitude and longitude, and credit names where the lines come from.
+    """
+    bounds = _bounds(stations)
+    fig = _map_figure(bounds)
+    ax = fig.subplots()
+    _draw_stations(ax, stations, basemap, bounds)
+    for line in lines:
+        points = [to_map(latitude, longitude) for latitude, longitude in line]
+        ax.plot(*zip(*points, strict=True), color=INK, linewidth=0.7, alpha=0.3, zorder=2)
+    if credit:
+        ax.text(
+            0.005, 0.008, credit, transform=ax.transAxes, ha="left", va="bottom",
+            fontsize=7, color=MUTED,
+            path_effects=[patheffects.withStroke(linewidth=2, foreground="white")],
+        )
+    _map_legend(ax, "The van takes bikes", "The van leaves bikes")
+    _title(
+        ax, "Where the van takes bikes and where it leaves them",
+        "A working day. The more bikes at a station, the bigger the dot, and the thin lines "
+        "are the route.",
+    )
+    _name_stations(fig, ax, stations, count=4)
+    return fig
+
+
+def search_figure(history: list[float], nothing: float, greedy: float, days: int) -> Figure:
+    """How the lost trips fall as the annealing tries more routes."""
+    fig = Figure(figsize=(8, 3.8), layout="constrained")
+    ax = fig.subplots()
+    ax.plot(range(1, len(history) + 1), history, color=BLUE, linewidth=2)
+    ax.axhline(greedy, color=ORANGE, linewidth=1.5, linestyle=(0, (4, 3)))
+    ax.text(len(history), greedy, "Always to where it helps most right now", color=ORANGE,
+            fontsize=9, va="bottom", ha="right")
+    ax.text(len(history), history[-1], "Best route so far", color=BLUE, fontsize=9,
+            va="top", ha="right")
+    ax.set_xlim(0, len(history))
+    top = max(greedy, history[0])
+    ax.set_ylim(min(history) * 0.92, top * 1.06 if top > 0 else 1)
+    ax.xaxis.set_major_formatter(thousands)
+    ax.set_xlabel("Routes tried", color=MUTED, fontsize=9)
+    _tidy(ax)
+    _title(
+        ax, "The annealing finds a better route, a little at a time",
+        f"Trips lost per day on the {days} days the search looks at. "
+        f"With no van at all it is {nothing:,.0f}.",
+    )
+    return fig
