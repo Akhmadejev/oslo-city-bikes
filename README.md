@@ -33,6 +33,9 @@ This is an average working day at the station that loses the most bikes and at t
 Fagerheimgata is down about 20 bikes by early afternoon and has room for 33, so a rack that starts the day full gets through it fine.
 Bankplassen has room for 39 and is up about 40 by lunch, so even if it started the day empty it would be full before noon.
 
+The funny thing is that the data only has the trips that happened.
+An empty rack has no departures and a full one has no arrivals, so the real problem is probably bigger than what I can see here.
+
 ## Not every day is the same
 
 ![Trips per day through the season](docs/example_report/season.png)
@@ -150,13 +153,6 @@ You run the tests with `pytest`, and they do not need network.
 | Plan | Plays the working days through again and looks for a route for the van. |
 
 The code is in `src/bysykkel/`, with the SQL kept in its own files in `src/bysykkel/sql/`, and the tests are in `tests/`.
-
-## Limits
-
-- Trips only show the demand that was met, so a station that was already empty has no departures and one that was already full has no arrivals, and the real problem is bigger than the numbers show.
-- The trip files do not say how many bikes were at a station or when the operator moved bikes around.
-- This is one season, and the school holidays are typed in for 2026 only.
-- The planner plays back the same trips, so it has the same blind spot, the driving times are without traffic, and what the van can do is guessed and not from the operator.
 
 ## Data and licence
 
