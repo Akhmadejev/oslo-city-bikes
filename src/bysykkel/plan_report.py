@@ -292,14 +292,16 @@ def route_figure(made: Plan, basemap: Basemap | None = None) -> Figure:
     ]
     # The names go on the stations the van takes most from and leaves most at.
     stations.sort(key=lambda row: -row["net_outflow_per_day"])
-    if made.film.roads:
-        lines = [[point for leg in legs for point in leg] for legs in made.film.roads]
-        credit = roads.ATTRIBUTION
-    else:
-        lines = [[(lat, lon) for _, lat, lon in route] for route in made.film.routes]
-        credit = ""
-    lines = [line for line in lines if len(line) >= 2]
-    return route_map_figure(stations, lines, basemap, credit)
+    film = made.film
+    legs = []
+    for number, route in enumerate(film.routes):
+        for stop, (minute, latitude, longitude) in enumerate(route[:-1]):
+            along = film.roads[number][stop] if film.roads else []
+            # Without the roads a drive is a straight line to the next stop.
+            along = along if len(along) >= 2 else [(latitude, longitude), route[stop + 1][1:]]
+            legs.append((minute + film.minutes_per_stop, along))
+    credit = roads.ATTRIBUTION if film.roads else ""
+    return route_map_figure(stations, legs, basemap, credit)
 
 
 def write_plan(

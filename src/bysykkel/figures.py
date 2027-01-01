@@ -10,9 +10,13 @@ import io
 from datetime import timedelta
 from pathlib import Path
 
-from matplotlib import patheffects
+import numpy as np
+from matplotlib import colormaps, patheffects
 from matplotlib.axes import Axes
 from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.cm import ScalarMappable
+from matplotlib.collections import LineCollection
+from matplotlib.colors import Normalize
 from matplotlib.dates import DateFormatter, MonthLocator
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
@@ -37,6 +41,7 @@ DAY_KINDS = [
 MORNING_RUSH = (7, 9)
 AFTERNOON_RUSH = (15, 18)
 DOT_AREA_PER_BIKE = 14  # the area of a dot on the map, per bike lost or gained
+TIME_COLOURS = colormaps["viridis"]  # from dark in the morning to light in the evening
 
 thousands = FuncFormatter(lambda value, _: f"{value:,.0f}")
 
@@ -172,18 +177,18 @@ def _map_figure(bounds: tuple[float, float, float, float], width: float = 10) ->
     return fig
 
 
-def _draw_stations(
+def _backdrop(
     ax: Axes,
-    flow: list[dict],
     basemap: Basemap | None,
     bounds: tuple[float, float, float, float],
+    colour: float = 0.4,
+    alpha: float = 0.6,
 ) -> None:
-    """Draw the stations of one rush on one map."""
+    """Put the map of Oslo behind the drawing, toned down so that it does not compete with it."""
     if basemap is not None:
-        # The map is toned down, so that its own colours do not compete with the dots.
         with Image.open(basemap.image_path) as picture:
-            backdrop = ImageEnhance.Color(picture.convert("RGB")).enhance(0.4)
-        ax.imshow(backdrop, extent=basemap.extent, alpha=0.6, zorder=0)
+            backdrop = ImageEnhance.Color(picture.convert("RGB")).enhance(colour)
+        ax.imshow(backdrop, extent=basemap.extent, alpha=alpha, zorder=0)
         ax.text(
             0.995, 0.008, ATTRIBUTION, transform=ax.transAxes, ha="right", va="bottom",
             fontsize=7, color=MUTED,
@@ -197,6 +202,16 @@ def _draw_stations(
     ax.set_xticks([])
     ax.set_yticks([])
     ax.spines[:].set_color(GRID)
+
+
+def _draw_stations(
+    ax: Axes,
+    flow: list[dict],
+    basemap: Basemap | None,
+    bounds: tuple[float, float, float, float],
+) -> None:
+    """Draw the stations of one rush on one map."""
+    _backdrop(ax, basemap, bounds)
     # The biggest dots are drawn first, so that a small one is never hidden under a big one.
     for row in sorted(flow, key=lambda row: -abs(row["net_outflow_per_day"])):
         net = row["net_outflow_per_day"]
@@ -347,37 +362,79 @@ def save_map(figure: Figure, path: Path) -> None:
         picture.convert("RGB").quantize(256, dither=Image.Dither.NONE).save(path, optimize=True)
 
 
+def _draw_route(fig: Figure, ax: Axes, legs: list[tuple[float, list[tuple[float, float]]]]) -> None:
+    """Draw the drives of the van, coloured by when they start, with a small clock to read it by."""
+    # The colours run over the hours the van is out, from its first drive to its last.
+    first = int(min(minute for minute, _ in legs) // 60)
+    last = int(max(minute for minute, _ in legs) // 60) + 1
+    time = Normalize(first * 60, last * 60)
+    colours = TIME_COLOURS.resampled(last - first)  # one colour for every hour
+    lines = [[to_map(latitude, longitude) for latitude, longitude in line] for _, line in legs]
+    ax.add_collection(LineCollection(lines, colors="white", linewidths=4, alpha=0.8, zorder=2))
+    ax.add_collection(
+        LineCollection(
+            lines, colors=[colours(time(minute)) for minute, _ in legs], linewidths=2.2,
+            capstyle="round", zorder=3,
+        )
+    )
+    clock = ax.inset_axes([0.035, 0.06, 0.26, 0.014])
+    bar = fig.colorbar(ScalarMappable(time, colours), cax=clock, orientation="horizontal")
+    hours = range(first, last + 1, max(round((last - first) / 4), 1))
+    bar.set_ticks([hour * 60 for hour in hours], labels=[f"{hour:02d}:00" for hour in hours])
+    bar.outline.set_visible(False)
+    clock.tick_params(length=0, labelsize=8, labelcolor=INK)
+    clock.xaxis.set_ticks_position("top")
+    for label in clock.get_xticklabels():
+        label.set_path_effects([patheffects.withStroke(linewidth=2.5, foreground="white")])
+
+
 def route_map_figure(
     stations: list[dict],
-    lines: list[list[tuple[float, float]]],
+    legs: list[tuple[float, list[tuple[float, float]]]],
     basemap: Basemap | None = None,
     credit: str = "",
 ) -> Figure:
-    """Map of where the van takes bikes and where it leaves them, with its route.
+    """Map of the van's day, with the route coloured by the time of day.
 
     stations has one row for every station, with the bikes the van takes from it
-    through the day as net_outflow_per_day, so that a station the van empties is
-    drawn like one that loses bikes. lines has what each van drives along, as
-    latitude and longitude, and credit names where the lines come from.
+    through the day as net_outflow_per_day. legs has every drive between two
+    stops, as the minute of the day it starts and the latitude and longitude it
+    goes along. credit names where the roads come from.
     """
     bounds = _bounds(stations)
     fig = _map_figure(bounds)
     ax = fig.subplots()
-    _draw_stations(ax, stations, basemap, bounds)
-    for line in lines:
-        points = [to_map(latitude, longitude) for latitude, longitude in line]
-        ax.plot(*zip(*points, strict=True), color=INK, linewidth=0.7, alpha=0.3, zorder=2)
+    # The map is grey here, so that the only colour is the time of day.
+    _backdrop(ax, basemap, bounds, colour=0.0, alpha=0.45)
+    if legs:
+        _draw_route(fig, ax, legs)
+    # A filled dot where the van leaves bikes and a ring where it takes them.
+    for row in sorted(stations, key=lambda row: -abs(row["net_outflow_per_day"])):
+        net = row["net_outflow_per_day"]
+        if net == 0:
+            continue
+        ax.scatter(
+            *to_map(row["latitude"], row["longitude"]), s=abs(net) * DOT_AREA_PER_BIKE * 0.6,
+            color="white" if net > 0 else INK, edgecolor=INK if net > 0 else "white",
+            linewidth=1.4 if net > 0 else 0.8, zorder=4,
+        )
+    handles = [
+        Line2D([], [], marker="o", linestyle="", markersize=8, color="white",
+               markeredgecolor=INK, markeredgewidth=1.4, label="The van takes bikes"),
+        Line2D([], [], marker="o", linestyle="", markersize=8, color=INK,
+               markeredgecolor="white", label="The van leaves bikes"),
+    ]
+    ax.legend(handles=handles, loc="upper left", fontsize=9, frameon=True, framealpha=0.9,
+              edgecolor="none", labelcolor=INK)
     if credit:
         ax.text(
             0.005, 0.008, credit, transform=ax.transAxes, ha="left", va="bottom",
             fontsize=7, color=MUTED,
             path_effects=[patheffects.withStroke(linewidth=2, foreground="white")],
         )
-    _map_legend(ax, "The van takes bikes", "The van leaves bikes")
     _title(
-        ax, "Where the van takes bikes and where it leaves them",
-        "A working day. The more bikes at a station, the bigger the dot, and the thin lines "
-        "are the route.",
+        ax, "The van's day, from morning to evening",
+        "The line is the route, with a new colour for every hour, and a bigger dot is more bikes.",
     )
     _name_stations(fig, ax, stations, count=4)
     return fig
@@ -386,32 +443,36 @@ def route_map_figure(
 def search_figure(
     histories: dict[str, list[list[float]]], nothing: float, greedy: float, days: int
 ) -> Figure:
-    """How the lost trips fall as each search tries more routes, with one line for every run."""
+    """How the lost trips fall as each search tries more routes.
+
+    With several runs of a search the line is their average, and the band
+    around it goes from the best run to the worst.
+    """
     fig = Figure(figsize=(8, 3.8), layout="constrained")
     ax = fig.subplots()
-    every = [history for runs in histories.values() for history in runs]
-    tries = max(len(history) for history in every)
+    every = np.array([history for runs in histories.values() for history in runs])
+    tries = every.shape[1]
+    several = any(len(runs) > 1 for runs in histories.values())
     ax.axhline(greedy, color=MUTED, linewidth=1.3, linestyle=(0, (4, 3)))
     ax.text(tries, greedy, "Always to where it helps most right now", color=MUTED,
             fontsize=9, va="bottom", ha="right")
     for (name, runs), colour in zip(histories.items(), (BLUE, ORANGE), strict=False):
-        for number, history in enumerate(runs):
-            ax.plot(
-                range(1, len(history) + 1), history, color=colour,
-                linewidth=2 if len(runs) == 1 else 1.2, alpha=1 if len(runs) == 1 else 0.75,
-                label=name if number == 0 else None,
-            )
+        runs = np.array(runs)
+        count = range(1, tries + 1)
+        ax.fill_between(count, runs.min(axis=0), runs.max(axis=0), color=colour, alpha=0.18,
+                        linewidth=0)
+        ax.plot(count, runs.mean(axis=0), color=colour, linewidth=2, label=name)
     fig.legend(loc="outside lower center", ncols=2, fontsize=9, frameon=False, labelcolor=INK)
-    lowest = min(min(history) for history in every)
-    top = max(greedy, max(history[0] for history in every))
+    top = max(greedy, every[:, 0].max())
     ax.set_xlim(0, tries)
-    ax.set_ylim(lowest * 0.9, top * 1.06 if top > 0 else 1)
+    ax.set_ylim(every.min() * 0.9, top * 1.06 if top > 0 else 1)
     ax.xaxis.set_major_formatter(thousands)
     ax.set_xlabel("Routes tried", color=MUTED, fontsize=9)
     _tidy(ax)
     _title(
         ax, "The searches find a better route, a little at a time",
         f"Trips lost per day on the {days} days the searches look at. "
-        f"With no van at all it is {nothing:,.0f}.",
+        + ("The band goes from the best run to the worst." if several
+           else f"With no van at all it is {nothing:,.0f}."),
     )
     return fig

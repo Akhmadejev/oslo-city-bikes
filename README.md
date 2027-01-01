@@ -50,11 +50,8 @@ So I built a small planner where you say how many bikes each rack starts the day
 
 ![One working day with the van driving its route](docs/example_report/plan.gif)
 
-The working days of the season are played through again, trip by trip.
-A trip is lost when there is no bike at the rack where it starts, and then that bike never turns up at the other end either.
-It also counts as lost when the rack where it ends is full, and the bike has to be left at another one.
-In the film a rack turns orange when it is empty and blue when it is full.
-The van drives on the real streets, with driving times from OpenStreetMap.
+The working days of the season are played through again, trip by trip, and a trip is lost when there is no bike where it starts or no free place where it ends.
+In the film a rack turns orange when it is empty and blue when it is full, and the van drives on the real streets with driving times from OpenStreetMap.
 
 I tried four ways of planning the route, from the simple to the thorough.
 
@@ -66,35 +63,27 @@ I tried four ways of planning the route, from the simple to the thorough.
 | Simulated annealing | 380 (370 to 387) | 142 | 1.7 |
 | Simulated quantum annealing | 387 (383 to 391) | 137 | 1.7 |
 
-- The same round every day goes between the ten racks that gain most bikes and the ten that lose most, two of a kind at a time and always to the closest one, which is what I would have planned from the first map alone.
-  I tried a few sizes of the round, and this one did as well as any without driving further.
+- The same round every day goes between the ten racks that gain most bikes and the ten that lose most, which is what I would have planned from the first map alone.
 - Always to where it helps most right now looks at the racks as they are and drives to the best next stop.
-- Simulated annealing starts from that route, tries small changes to it and keeps the ones that help, and to begin with also some that do not, so it does not get stuck on the first decent route.
-- Simulated quantum annealing is the same idea with several copies of the route that are slowly pulled together, which is how a quantum annealer is imitated on an ordinary computer.
+- Simulated annealing starts from that route and keeps trying small changes to it.
+- Simulated quantum annealing does the same with several copies of the route that are slowly pulled together, which is how a quantum annealer is imitated on an ordinary computer.
 
 That is out of about 4,560 trips a day.
-Trips lost is the number I care about, km driven is what the route costs, and trips saved per km is how much each kilometre buys.
-Driving counts a little too when two routes are compared, so the van does not cross town for a single bike.
+The searches only get to look at a third of the working days, and the numbers are from the other two thirds, so a route is not judged on the days it was fitted to.
+Both searches are random, so I ran each of them five times to see how far apart the runs land, and the brackets have the best and the worst run.
 
-The two searches only got to look at a third of the 121 working days, picked at random, and the numbers are from the other two thirds.
-That way a route is not judged on the same days it was fitted to.
-Both searches are random as well, so one run could just be lucky.
-I ran each of them five times, which is not a special number, just enough to see how far apart the runs of the same search land, and their rows have the average with the best and the worst run in brackets.
+![How the two searches improve the route](docs/example_report/plan_search.png)
 
-![How the two searches improve the route, with one line for every run](docs/example_report/plan_search.png)
+The quantum search finds a good route faster, but the ordinary one passes it about halfway and ends a little lower.
+Both lose far fewer trips than the simple ways, and drive less to do it.
 
-Each line is one run, and it shows the best route so far on the days the search looks at.
-The quantum runs get to a good route faster, but the ordinary ones pass them about halfway and end lower.
-On the days no search has seen the gap is small, seven trips on average, and the best and the worst runs of the two overlap.
-The ordinary runs also land further apart, so there is more luck in them.
-I did not expect the quantum one to win on an ordinary computer, but I wanted to see it.
-Both lose far fewer trips than the simple ways while driving less.
-The fixed round surprised me, since it beats the van that always drives to where it helps most, but it drives half as far again as the annealed route to do it.
-The plan follows the route from simulated annealing, which takes bikes from the racks in the centre and leaves them at the racks to the north, and there is a [map of it](docs/example_report/plan_map.png) in the example.
+![The route the van drives, coloured by the time of day](docs/example_report/plan_map.png)
 
-What surprised me is how much the morning matters.
+This is the route from simulated annealing, where the van spends the day taking bikes from the centre and leaving them at the racks to the north.
+
+What surprised me most is how much the morning matters.
 If every rack starts the day with what it needs, only 281 trips are lost with no van at all.
-To see what doubling the driving would buy I also gave the bad start a second van, and two vans on annealed routes still lose about 290.
+A second van on the bad start only gets it down to about 290.
 
 ```
 python -m bysykkel plan --runs 5

@@ -72,8 +72,12 @@ def test_the_route_map_can_be_drawn_without_a_backdrop():
         },
     ]
     line = [(row["latitude"], row["longitude"]) for row in stations]
-    fig = figures.route_map_figure(stations[::-1], [line], credit="Roads: someone")
-    assert fig.axes[0].get_title(loc="left").startswith("Where the van takes bikes")
+    legs = [(420.0, line), (500.0, line[::-1])]
+    fig = figures.route_map_figure(stations[::-1], legs, credit="Roads: someone")
+    assert fig.axes[0].get_title(loc="left").startswith("The van's day")
+    drawn = fig.axes[0].collections[1]  # the route, on top of its white edge
+    # The van is out from 07 to 09, so a drive at 07:00 has the first colour.
+    assert tuple(drawn.get_colors()[0]) == figures.TIME_COLOURS(0.0)
     assert "Roads: someone" in [text.get_text() for text in fig.axes[0].texts]
 
 
@@ -89,10 +93,13 @@ def test_the_plan_says_when_the_driving_times_are_from_the_road_network(data_dir
     connection.close()
 
 
-def test_the_search_figure_has_a_line_for_every_run_and_one_for_the_greedy_van():
+def test_the_search_figure_has_the_average_of_the_runs_and_a_band_around_it():
     histories = {
-        "Simulated annealing": [[40.0, 38.0, 35.0], [40.0, 37.0, 36.0]],
+        "Simulated annealing": [[40.0, 38.0, 35.0], [40.0, 36.0, 33.0]],
         "Quantum": [[40.0, 39.0, 37.0]],
     }
     fig = figures.search_figure(histories, nothing=60.0, greedy=40.0, days=20)
-    assert len(fig.axes[0].lines) == 4
+    ax = fig.axes[0]
+    assert list(ax.lines[1].get_ydata()) == [40.0, 37.0, 34.0]
+    assert len(ax.lines) == 3  # the greedy van and the two searches
+    assert len(ax.collections) == 2  # one band for each search
