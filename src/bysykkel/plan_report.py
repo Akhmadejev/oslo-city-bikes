@@ -15,8 +15,9 @@ from bysykkel.animation import SECONDS, Film, film_frames, save_gif
 from bysykkel.basemap import Basemap, read_basemap
 from bysykkel.figures import route_map_figure, save_map, search_figure
 
-SEARCH_DAYS = 20  # the made-up days the annealing looks at
-TEST_DAYS = 200  # the made-up days the routes are compared on, which the search never saw
+# The annealing looks at this many of the working days, picked at random. The routes are
+# compared on the rest, which the search never saw.
+SEARCH_DAYS = 40
 STOPS_SHOWN = 12
 
 
@@ -30,6 +31,8 @@ class Plan:
     lost_greedy: float
     lost_annealed: float
     stops: list[dict]  # the annealed route: time, van, station, bikes left there (or taken)
+    search_days: int  # how many working days the search looked at
+    test_days: int  # how many the routes are compared on
     history: list[float]  # the best so far for every try, on the days the search looked at
     search_nothing: float  # the same days with no van
     search_greedy: float
@@ -45,7 +48,7 @@ def make_plan(
     con: duckdb.DuckDBPyConnection,
     start: str = "half",
     van: plan.Van | None = None,
-    tries: int = 20_000,
+    tries: int = 12_000,
     seed: int = 1,
 ) -> Plan:
     """Find a route by simulated annealing and compare it on days the search did not see."""
@@ -53,12 +56,19 @@ def make_plan(
     city = plan.load_city(con, van)
     bikes = plan.starting_bikes(city, start)
     wanted = plan.targets(city)
-    greedy = plan.greedy_routes(city, bikes, van)
-    search_days = plan.random_days(city, SEARCH_DAYS, seed)
-    found = plan.anneal(city, bikes, greedy, van, *search_days, tries=tries, seed=seed)
-    test = plan.random_days(city, TEST_DAYS, seed + 1000)
+    trips = plan.load_trips(con)
+    if trips.count == 0:
+        raise ValueError("there are no ordinary working days in the database")
+    order = np.random.default_rng(seed).permutation(trips.count)
+    looked_at = min(SEARCH_DAYS, max(trips.count // 2, 1))
+    search_ids = sorted(order[:looked_at])
+    test_ids = sorted(order[looked_at:]) or search_ids
+    search = trips.on(search_ids, len(city))
+    test = trips.on(test_ids, len(city))
+    greedy = plan.greedy_routes(city, bikes, van, search)
+    found = plan.anneal(city, bikes, greedy, van, search, tries=tries, seed=seed)
     outcomes = {
-        name: plan.play(city, bikes, routes, van, *test, wanted)
+        name: plan.play(city, bikes, routes, van, test, wanted)
         for name, routes in (("nothing", []), ("greedy", greedy), ("annealed", found.routes))
     }
     timetable = plan.timetable(city, found.routes, van)
@@ -78,9 +88,11 @@ def make_plan(
     kilometres = sum(
         city.kilometres[a, b] for route in by_van for a, b in zip(route, route[1:], strict=False)
     )
-    one_day = (test[0][:1], test[1][:1])
-    watched = plan.play(city, bikes, found.routes, van, *one_day, wanted, keep_steps=True)
-    without = plan.play(city, bikes, [], van, *one_day, wanted, keep_steps=True)
+    # The film shows the test day with the middle number of trips, neither quiet nor busy.
+    busy = np.bincount(trips.day, minlength=trips.count)[test_ids]
+    one_day = trips.on([test_ids[int(np.argsort(busy)[len(busy) // 2])]], len(city))
+    watched = plan.play(city, bikes, found.routes, van, one_day, wanted, keep_steps=True)
+    without = plan.play(city, bikes, [], van, one_day, wanted, keep_steps=True)
     film = Film(
         stations=[
             {"latitude": float(latitude), "longitude": float(longitude), "capacity": int(size)}
@@ -114,9 +126,11 @@ def make_plan(
         lost_greedy=float(outcomes["greedy"].lost.mean()),
         lost_annealed=float(outcomes["annealed"].lost.mean()),
         stops=stops,
+        search_days=len(search_ids),
+        test_days=len(test_ids),
         history=found.history,
-        search_nothing=float(plan.play(city, bikes, [], van, *search_days, wanted).lost.mean()),
-        search_greedy=float(plan.play(city, bikes, greedy, van, *search_days, wanted).lost.mean()),
+        search_nothing=float(plan.play(city, bikes, [], van, search, wanted).lost.mean()),
+        search_greedy=float(plan.play(city, bikes, greedy, van, search, wanted).lost.mean()),
         kilometres=float(kilometres),
         film=film,
     )
@@ -140,6 +154,19 @@ def _driving_in_words(made: Plan) -> str:
         f"The driving times are guessed, at {van.speed:g} km/h on a road that is "
         f"{van.detour - 1:.0%} longer than the straight line. {slower}"
     )
+
+
+def _seen_and_unseen(made: Plan) -> list[str]:
+    """How much the route helps on the days the search looked at, and on the days it did not."""
+    seen = 1 - made.history[-1] / made.search_nothing if made.search_nothing else 0.0
+    unseen = 1 - made.lost_annealed / made.lost_nothing if made.lost_nothing else 0.0
+    lines = [
+        f"On the {made.search_days} days the search looked at, the route takes away {seen:.0%} "
+        f"of the lost trips, and on the days it had not seen it takes away {unseen:.0%}."
+    ]
+    if unseen < seen:
+        lines.append("So a little of what it found only fits the days it looked at.")
+    return lines
 
 
 def _bikes_in_words(bikes: int) -> str:
@@ -193,7 +220,7 @@ def write_plan(
     basemap = read_basemap(map_dir) if map_dir is not None else None
     save_map(route_figure(made, basemap), out_dir / "plan_map.png")
     save_gif(film_frames(made.film, basemap, film_seconds), out_dir / "plan.gif")
-    search_figure(made.history, made.search_nothing, made.search_greedy, SEARCH_DAYS).savefig(
+    search_figure(made.history, made.search_nothing, made.search_greedy, made.search_days).savefig(
         out_dir / "plan_search.png", dpi=150
     )
 
@@ -207,8 +234,10 @@ def write_plan(
         f"The day starts with {_start_in_words(made.start)}, and there is {vans} with room for "
         f"{van.size} bikes, driving from {van.first_hour:02d}:00 to {van.last_hour:02d}:00.",
         f"It spends {van.minutes_per_stop:g} minutes at each stop. {_driving_in_words(made)}",
-        f"People want to make about {made.wanted_trips:,.0f} trips on an ordinary working day.",
-        "A trip is lost when someone finds the rack empty, or full when they come to park.",
+        f"On an ordinary working day people made about {made.wanted_trips:,.0f} trips, and those "
+        "days are played through again, trip by trip.",
+        "A trip is lost when there is no bike at the rack where it starts, or when the rack where "
+        "it ends is full and the bike has to be left at another one.",
         "",
         "| | Trips lost | Share of all trips |",
         "|---|---:|---:|",
@@ -218,8 +247,8 @@ def write_plan(
         f"| The van follows the route from the annealing | {made.lost_annealed:,.0f} "
         f"| {share(made.lost_annealed)} |",
         "",
-        f"The numbers are averages over {TEST_DAYS} made-up working days that the search "
-        "never saw.",
+        f"The search looked at {made.search_days} of the working days, and the numbers are "
+        f"averages over the other {made.test_days}.",
         f"The route has {len(made.stops)} stops, is about {made.kilometres:,.0f} km long and "
         f"moves about {made.bikes_moved} bikes.",
         "",
@@ -232,10 +261,7 @@ def write_plan(
         "",
         "![How the annealing improves the route](plan_search.png)",
         "",
-        f"The search only looks at {SEARCH_DAYS} made-up days, and on those its route loses "
-        f"{made.history[-1]:,.0f} trips.",
-        f"On days it has not seen the same route loses {made.lost_annealed:,.0f}, so some of "
-        "what it found only fits the days it looked at.",
+        *_seen_and_unseen(made),
         "",
         "## The first stops",
         "",

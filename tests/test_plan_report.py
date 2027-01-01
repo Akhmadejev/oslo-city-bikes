@@ -8,6 +8,8 @@ from bysykkel.roads import load_drive_times
 def test_the_plan_compares_three_ways_on_days_the_search_did_not_see(read_only_con):
     made = make_plan(read_only_con, tries=50)
     assert made.wanted_trips == 11 / 5  # eleven trips on five ordinary working days
+    # With only five days the search gets two of them, and the other three are for the test.
+    assert (made.search_days, made.test_days) == (2, 3)
     assert made.lost_annealed <= made.lost_nothing
     assert len(made.history) == 50
 
@@ -21,6 +23,8 @@ def test_the_plan_is_written_with_its_stops_and_figures(read_only_con, tmp_path)
     assert "guessed, at 25 km/h on a road that is 40% longer than the straight line" in text
     assert "30% longer in the rush hours, 07 to 09 and 15 to 18" in text
     assert "| Nobody moves any bikes |" in text
+    assert "The search looked at 2 of the working days" in text
+    assert "averages over the other 3." in text
     assert (tmp_path / "plan.csv").read_text(encoding="utf-8").startswith("time,van,station,bikes")
     assert (tmp_path / "plan_map.png").stat().st_size > 0
     assert (tmp_path / "plan_search.png").stat().st_size > 0

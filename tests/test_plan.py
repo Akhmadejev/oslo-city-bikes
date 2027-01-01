@@ -1,7 +1,7 @@
 """The planner is tried on a made-up city of three stations in a row, a kilometre apart.
 
-North loses a bike every quarter of an hour through the morning and South gains one,
-so the bikes have to be driven back north. Middle is quiet.
+In the morning someone rides from North to South every quarter of an hour, so the
+bikes pile up in the south and have to be driven back north. Middle is quiet.
 """
 
 import numpy as np
@@ -37,8 +37,23 @@ def city(capacity=(10, 10, 10), van: Van | None = None) -> plan.City:
     )
 
 
-def average_day(town: plan.City) -> tuple[np.ndarray, np.ndarray]:
-    return town.departures[None], town.arrivals[None]
+def rides(*trips: tuple[int, int, int], days: int = 1) -> plan.Days:
+    """Trips given as (step, from, to), each taking one step, on every one of the days."""
+    step, origin, destination = (np.tile(column, days) for column in zip(*trips, strict=True))
+    log = plan.Trips(
+        day=np.repeat(np.arange(days), len(trips)),
+        start=step,
+        origin=origin,
+        end=step + 1,
+        destination=destination,
+        count=days,
+    )
+    return log.on(list(range(days)), 3)
+
+
+def morning(days: int = 1) -> plan.Days:
+    """The trips of the made-up city: one from North to South in every step of the morning."""
+    return rides(*((step, NORTH, SOUTH) for step in range(MORNING.start, MORNING.stop)), days=days)
 
 
 def test_without_driving_times_the_drive_is_guessed_from_the_straight_line():
@@ -97,21 +112,47 @@ def test_the_target_leaves_bikes_for_the_low_point_and_room_for_the_high():
     assert list(wanted[30]) == [15, 15, 15]
 
 
-def test_without_a_van_every_trip_past_empty_or_full_is_lost():
+def test_a_trip_without_a_bike_is_lost_and_never_reaches_the_other_end():
+    town = city()
+    outcome = plan.play(town, np.array([5, 5, 5]), [], Van(), morning())
+    # Twenty people want to ride from North, and the five bikes there take the first five.
+    # Only those five reach South, which then has exactly the ten it has room for.
+    assert outcome.lost[0] == 15
+    assert list(outcome.bikes[0]) == [0, 5, 10]
+
+
+def test_a_bike_that_finds_the_rack_full_is_left_at_the_closest_one_with_room():
+    town = city()
+    three = rides((4, NORTH, SOUTH), (5, NORTH, SOUTH), (6, NORTH, SOUTH))
+    outcome = plan.play(town, np.array([3, 9, 9]), [], Van(), three)
+    # The first fills South. The second goes on to Middle and fills that. The third finds
+    # both full and ends up back at North. The last two did not get where they were going.
+    assert outcome.lost[0] == 2
+    assert list(outcome.bikes[0]) == [1, 10, 10]
+
+
+def test_the_first_in_the_queue_gets_the_last_bike():
+    town = city()
+    two = rides((4, NORTH, MIDDLE), (4, NORTH, SOUTH))
+    outcome = plan.play(town, np.array([1, 0, 0]), [], Van(), two)
+    assert outcome.lost[0] == 1
+    assert list(outcome.bikes[0]) == [0, 1, 0]
+
+
+def test_no_bike_is_made_or_lost_on_the_way():
     town = city()
     start = np.array([5, 5, 5])
-    outcome = plan.play(town, start, [], Van(), *average_day(town))
-    # Twenty people want a bike at North and five get one. Twenty come to park at
-    # South and five find a place.
-    assert outcome.lost[0] == 30
-    assert list(outcome.bikes[0]) == [0, 5, 10]
+    days = morning(days=3)
+    routes = plan.greedy_routes(town, start, Van(), days)
+    outcome = plan.play(town, start, routes, Van(), days)
+    assert list(outcome.bikes.sum(axis=1) + outcome.loads.sum(axis=1)) == [15, 15, 15]
 
 
 def test_the_van_moves_what_the_target_asks_for_and_no_more_than_it_holds():
     town = city(capacity=(30, 30, 30))
     start = np.array([15, 15, 15])
     van = Van(size=8)
-    outcome = plan.play(town, start, [[SOUTH, NORTH]], van, *average_day(town), until=6)
+    outcome = plan.play(town, start, [[SOUTH, NORTH]], van, morning(), until=6)
     # South is 10 bikes over its target and the van has room for 8. At North it leaves all 8.
     assert list(outcome.moved[:, 0]) == [-8, 8]
     assert outcome.loads[0, 0] == 0
@@ -119,7 +160,7 @@ def test_the_van_moves_what_the_target_asks_for_and_no_more_than_it_holds():
 
 def test_an_empty_van_has_nothing_to_leave():
     town = city(capacity=(30, 30, 30))
-    outcome = plan.play(town, np.array([15, 15, 15]), [[NORTH]], Van(), *average_day(town))
+    outcome = plan.play(town, np.array([15, 15, 15]), [[NORTH]], Van(), morning())
     assert outcome.moved[0, 0] == 0
 
 
@@ -167,46 +208,63 @@ def test_the_vans_are_listed_in_the_order_of_time():
 
 def test_the_greedy_van_takes_bikes_where_they_pile_up_and_brings_them_back():
     town = city()
-    routes = plan.greedy_routes(town, np.array([5, 5, 5]), Van())
+    start = np.array([5, 5, 5])
+    routes = plan.greedy_routes(town, start, Van(), morning())
     assert routes[0][:2] == [SOUTH, NORTH]
-    nothing = plan.play(town, np.array([5, 5, 5]), [], Van(), *average_day(town))
-    driven = plan.play(town, np.array([5, 5, 5]), routes, Van(), *average_day(town))
+    nothing = plan.play(town, start, [], Van(), morning())
+    driven = plan.play(town, start, routes, Van(), morning())
     assert driven.lost[0] < nothing.lost[0]
 
 
 def test_the_annealing_is_never_worse_than_where_it_started():
     town = city()
     start = np.array([5, 5, 5])
-    days = plan.random_days(town, 5, seed=3)
+    days = morning(days=2)
     poor = [[MIDDLE, MIDDLE]]
-    before = plan.play(town, start, poor, Van(), *days).lost.mean()
-    found = plan.anneal(town, start, poor, Van(), *days, tries=300, seed=3)
+    before = plan.play(town, start, poor, Van(), days).lost.mean()
+    found = plan.anneal(town, start, poor, Van(), days, tries=300, seed=3)
     assert found.lost < before
     assert len(found.history) == 300
     assert found.history == sorted(found.history, reverse=True)
     assert found.lost == pytest.approx(
-        plan.play(town, start, found.routes, Van(), *days).lost.mean()
+        plan.play(town, start, found.routes, Van(), days).lost.mean()
     )
 
 
 def test_the_same_seed_gives_the_same_route():
     town = city()
     start = np.array([5, 5, 5])
-    days = plan.random_days(town, 5, seed=3)
-    first = plan.anneal(town, start, [[MIDDLE]], Van(), *days, tries=200, seed=7)
-    second = plan.anneal(town, start, [[MIDDLE]], Van(), *days, tries=200, seed=7)
+    first = plan.anneal(town, start, [[MIDDLE]], Van(), morning(), tries=200, seed=7)
+    second = plan.anneal(town, start, [[MIDDLE]], Van(), morning(), tries=200, seed=7)
     assert first.routes == second.routes
 
 
-def test_the_made_up_days_vary_around_the_average():
-    town = city()
-    departures, arrivals = plan.random_days(town, 400, seed=1)
-    assert departures.shape == (400, STEPS, 3)
-    assert departures[:, MORNING, NORTH].mean() == pytest.approx(1, abs=0.05)
-    assert departures[:, :, SOUTH].sum() == 0
-    assert len(np.unique(departures[:, MORNING, NORTH])) > 2
-    again, _ = plan.random_days(town, 400, seed=1)
-    assert (departures == again).all()
+def test_the_trips_of_the_working_days_are_read_in_the_order_they_started(read_only_con):
+    town = plan.load_city(read_only_con)
+    trips = plan.load_trips(read_only_con)
+    # The sample has eleven trips on its five ordinary working days.
+    assert (len(trips.day), trips.count) == (11, 5)
+    # The first one leaves Majorstuen at 07:10 and reaches Aker Brygge at 07:20.
+    assert town.names[trips.origin[0]] == "Majorstuen"
+    assert town.names[trips.destination[0]] == "Aker Brygge"
+    assert (trips.day[0], trips.start[0], trips.end[0]) == (0, 8, 9)
+
+
+def test_only_the_chosen_days_are_played_and_they_are_numbered_again():
+    log = plan.Trips(
+        day=np.array([0, 1, 1, 2]),
+        start=np.array([4, 4, 4, 6]),
+        origin=np.array([NORTH, NORTH, NORTH, SOUTH]),
+        end=np.array([5, 5, 5, 7]),
+        destination=np.array([SOUTH, SOUTH, MIDDLE, NORTH]),
+        count=3,
+    )
+    days = log.on([1, 2], 3)
+    assert days.count == 2
+    assert list(days.day) == [0, 0, 1]
+    # The two trips from North in the same step are first and second in the queue.
+    assert list(days.queue) == [0, 1, 0]
+    assert (days.starts[4], days.starts[5], days.starts[7]) == (0, 2, 3)
 
 
 def test_the_day_can_start_half_full_ready_or_from_a_file(tmp_path):

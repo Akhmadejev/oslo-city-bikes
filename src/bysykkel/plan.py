@@ -5,10 +5,11 @@ and each time that happens somebody does not get a bike or a place to leave
 one. A van can take bikes from the racks that fill and bring them to the ones
 that drain. The question here is where it should drive, and in which order.
 
-The day is played through in quarters of an hour. The trips that people want
-to make are drawn at random around what the season shows, so that a plan is
-judged on many possible days and not on one. Where the van goes is the route,
-and at each stop a simple rule says how many bikes it takes or leaves.
+The working days of the season are played through again, trip by trip, in
+quarters of an hour. A trip only happens if there is a bike where it starts,
+and a bike that is not ridden never turns up at the other end. Where the van
+goes is the route, and at each stop a simple rule says how many bikes it takes
+or leaves.
 
 Two routes are made. The first always drives to where it helps most right now.
 The second starts from the first and is improved by simulated annealing, which
@@ -21,6 +22,7 @@ from __future__ import annotations
 import csv
 import math
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 import duckdb
@@ -33,6 +35,7 @@ STEP_MINUTES = 15
 STEPS = (24 * 60 - FIRST_MINUTE) // STEP_MINUTES
 EARTH_RADIUS = 6_371_000  # metres
 RUSH_HOURS = ((7, 9), (15, 18))  # the same hours as the rush in the report
+NEARBY = 4  # the racks close by that someone tries when the one they wanted is full
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,11 @@ class City:
 
     def __len__(self) -> int:
         return len(self.ids)
+
+    @cached_property
+    def nearby(self) -> np.ndarray:
+        """For every station, the closest other stations, the closest first."""
+        return np.argsort(distances(self.latitude, self.longitude), axis=1)[:, 1 : NEARBY + 1]
 
 
 def distances(latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
@@ -174,15 +182,79 @@ def targets(city: City) -> np.ndarray:
     return np.clip(np.rint((needs + room) / 2), 0, city.capacity).astype(int)
 
 
-def random_days(city: City, days: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """Trips people want to make on a number of made-up working days.
+@dataclass(frozen=True)
+class Days:
+    """The trips of a number of working days, laid out so that they are quick to play through.
 
-    Each count is drawn around the average of the season (a Poisson draw), so
-    that a quiet quarter of an hour can still get three trips now and then.
+    The trips are sorted by the step they start in. Within a step, every trip has
+    its place in the queue at its rack, so that when there are three bikes and
+    five people, it is the first three who get one.
     """
-    rng = np.random.default_rng(seed)
-    shape = (days, *city.departures.shape)
-    return rng.poisson(city.departures, shape), rng.poisson(city.arrivals, shape)
+
+    count: int  # days
+    start_key: np.ndarray  # the day and the station where each trip starts, as one number
+    queue: np.ndarray  # its place in the queue at that rack in that step, from 0
+    day: np.ndarray  # the day of each trip
+    starts: np.ndarray  # for every step, where its trips begin in the three arrays above
+    by_end: np.ndarray  # the trips in the order they end
+    end_key: np.ndarray  # the day and the station where each trip ends, in that order
+    ends: np.ndarray  # for every step, where its trips begin in the two arrays above
+
+
+@dataclass(frozen=True)
+class Trips:
+    """Every trip of the ordinary working days of the season, in the order they started."""
+
+    day: np.ndarray  # which day, counted from 0
+    start: np.ndarray  # the step it starts in
+    origin: np.ndarray  # the station it starts at, as its place in the city
+    end: np.ndarray  # the step it ends in
+    destination: np.ndarray
+    count: int  # how many days there are
+
+    def on(self, chosen: list[int], stations: int) -> Days:
+        """The trips of the chosen days, ready to be played through."""
+        number = np.full(self.count, -1)
+        number[np.asarray(chosen, dtype=int)] = np.arange(len(chosen))
+        kept = number[self.day] >= 0
+        day, start, origin = number[self.day[kept]], self.start[kept], self.origin[kept]
+        end, destination = self.end[kept], self.destination[kept]
+        # Sorted by step, then day, then station. Trips that tie stay in the order they started.
+        order = np.lexsort((origin, day, start))
+        day, start, origin = day[order], start[order], origin[order]
+        end, destination = end[order], destination[order]
+        start_key = day * stations + origin
+        position = np.arange(len(start))
+        new_queue = np.ones(len(start), dtype=bool)
+        new_queue[1:] = (start[1:] != start[:-1]) | (start_key[1:] != start_key[:-1])
+        queue = position - np.maximum.accumulate(np.where(new_queue, position, 0))
+        by_end = np.argsort(end, kind="stable")
+        steps = np.arange(STEPS + 1)
+        return Days(
+            count=len(chosen),
+            start_key=start_key,
+            queue=queue,
+            day=day,
+            starts=np.searchsorted(start, steps),
+            by_end=by_end,
+            end_key=(day * stations + destination)[by_end],
+            ends=np.searchsorted(end[by_end], steps),
+        )
+
+
+def load_trips(con: duckdb.DuckDBPyConnection) -> Trips:
+    """Read every trip of the ordinary working days from the database."""
+    columns = con.execute(
+        read_sql("plan_trips"), [FIRST_MINUTE, STEP_MINUTES, STEPS - 1]
+    ).fetchnumpy()
+    day, start, origin, end, destination = (
+        np.asarray(columns[name]).astype(np.int64)
+        for name in ("day", "start_step", "origin", "end_step", "destination")
+    )
+    days = con.execute(
+        "SELECT count(*) FROM days WHERE day_type = 'ordinary working day'"
+    ).fetchone()[0]
+    return Trips(day, start, origin, end, destination, count=days)
 
 
 def _arrivals(city: City, route: list[int], van: Van) -> list[float]:
@@ -219,7 +291,7 @@ def timetable(city: City, routes: list[list[int]], van: Van) -> list[tuple[int, 
 
 @dataclass
 class Outcome:
-    lost: np.ndarray  # trips that could not be made, per day
+    lost: np.ndarray  # trips that could not be made as they were, per day
     moved: np.ndarray  # bikes left at each stop (negative when taken away), per stop and day
     bikes: np.ndarray  # bikes at each station where the run ended, per day
     loads: np.ndarray  # bikes on each van where the run ended, per day
@@ -233,35 +305,59 @@ def play(
     start: np.ndarray,
     routes: list[list[int]],
     van: Van,
-    departures: np.ndarray,
-    arrivals: np.ndarray,
+    days: Days,
     wanted: np.ndarray | None = None,
     until: int = STEPS,
     keep_steps: bool = False,
 ) -> Outcome:
-    """Play through the days and count the trips that could not be made.
+    """Play through the days and count the trips that could not be made as they were.
 
-    departures and arrivals hold what people want to do, per day, step and station.
-    Someone who finds the rack empty, or full when they come to park, is a lost trip.
+    A trip is lost when there is no bike at the rack where it starts, and then it
+    never reaches the other end either. It also counts as lost when the rack where
+    it ends is full, and then the bike is left at the closest rack with room.
     At a stop the van brings the station as close to its target as its load allows.
     """
     wanted = targets(city) if wanted is None else wanted
     stops = timetable(city, routes, van)
-    days = departures.shape[0]
-    bikes = np.tile(start.astype(float), (days, 1))
-    loads = np.zeros((days, max(len(routes), 1)))
-    lost = np.zeros(days)
-    moved = np.zeros((len(stops), days))
-    bikes_by_step = np.zeros((until, days, len(city))) if keep_steps else None
-    lost_by_step = np.zeros((until, days)) if keep_steps else None
+    stations = len(city)
+    capacity = city.capacity.astype(np.int64)
+    bikes = np.tile(start.astype(np.int64), (days.count, 1))
+    flat = bikes.reshape(-1)  # the same numbers in one long row, by day and then station
+    riding = np.zeros(len(days.day), dtype=bool)  # the trips that got a bike
+    loads = np.zeros((days.count, max(len(routes), 1)), dtype=np.int64)
+    lost = np.zeros(days.count, dtype=np.int64)
+    moved = np.zeros((len(stops), days.count), dtype=np.int64)
+    bikes_by_step = np.zeros((until, days.count, stations), dtype=np.int64) if keep_steps else None
+    lost_by_step = np.zeros((until, days.count), dtype=np.int64) if keep_steps else None
     next_stop = 0
     for step in range(until):
-        leaving = np.minimum(departures[:, step], bikes)
-        bikes -= leaving
-        parking = np.minimum(arrivals[:, step], city.capacity - bikes)
-        bikes += parking
-        lost += (departures[:, step] - leaving).sum(axis=1)
-        lost += (arrivals[:, step] - parking).sum(axis=1)
+        first, last = days.starts[step], days.starts[step + 1]
+        if last > first:
+            key = days.start_key[first:last]
+            gets_a_bike = days.queue[first:last] < flat[key]
+            flat -= np.bincount(key[gets_a_bike], minlength=flat.size)
+            lost += np.bincount(days.day[first:last][~gets_a_bike], minlength=days.count)
+            riding[first:last] = gets_a_bike
+        first, last = days.ends[step], days.ends[step + 1]
+        if last > first:
+            key = days.end_key[first:last][riding[days.by_end[first:last]]]
+            arriving = np.bincount(key, minlength=flat.size).reshape(bikes.shape)
+            no_room = arriving - np.minimum(arriving, np.maximum(capacity - bikes, 0))
+            bikes += arriving - no_room
+            day, station = np.nonzero(no_room)
+            if len(day):
+                left = no_room[day, station]
+                lost += np.bincount(day, weights=left, minlength=days.count).astype(np.int64)
+                for closest in city.nearby.T:
+                    there = day * stations + closest[station]
+                    room = np.maximum(capacity[closest[station]] - flat[there], 0)
+                    parked = np.minimum(left, room)
+                    np.add.at(flat, there, parked)
+                    left = left - parked
+                    if not left.any():
+                        break
+                # With no room anywhere close, the bike is left beside the rack it came to.
+                np.add.at(flat, day * stations + station, left)
         while next_stop < len(stops) and stops[next_stop][0] == step:
             _, number, station, _ = stops[next_stop]
             missing = wanted[step, station] - bikes[:, station]
@@ -279,23 +375,23 @@ def play(
     return Outcome(lost, moved, bikes, loads, bikes_by_step, lost_by_step)
 
 
-def greedy_routes(city: City, start: np.ndarray, van: Van) -> list[list[int]]:
+def greedy_routes(city: City, start: np.ndarray, van: Van, days: Days) -> list[list[int]]:
     """Routes where each van always drives to the stop that helps most right now.
 
-    The day is played on the averages. For every station the van could go to,
-    the bikes it could move there are divided by the minutes it takes, and the
-    best one wins. When nothing is worth the drive the van waits a quarter of an hour.
+    The days are played up to where the van is, and it looks at the average of
+    them. For every station it could go to, the bikes it could move there are
+    divided by the minutes it takes, and the best one wins. When nothing is
+    worth the drive the van waits a quarter of an hour.
     """
     wanted = targets(city)
-    mean_departures, mean_arrivals = city.departures[None], city.arrivals[None]
     routes: list[list[int]] = [[] for _ in range(van.count)]
     free_at = [van.first_hour * 60.0] * van.count
     while min(free_at) < van.last_hour * 60:
         number = free_at.index(min(free_at))
         step = min(int(free_at[number] - FIRST_MINUTE) // STEP_MINUTES, STEPS - 1)
-        now = play(city, start, routes, van, mean_departures, mean_arrivals, wanted, until=step)
-        missing = wanted[step] - now.bikes[0]
-        load = now.loads[0, number]
+        now = play(city, start, routes, van, days, wanted, until=step)
+        missing = wanted[step] - now.bikes.mean(axis=0)
+        load = now.loads[:, number].mean()
         can_move = np.where(
             missing > 0, np.minimum(missing, load), np.minimum(-missing, van.size - load)
         )
@@ -354,9 +450,8 @@ def anneal(
     start: np.ndarray,
     routes: list[list[int]],
     van: Van,
-    departures: np.ndarray,
-    arrivals: np.ndarray,
-    tries: int = 20_000,
+    days: Days,
+    tries: int = 12_000,
     seed: int = 1,
     warm: float = 1.0,
     cold: float = 0.02,
@@ -372,7 +467,7 @@ def anneal(
     wanted = targets(city)
 
     def cost(candidate: list[list[int]]) -> float:
-        return float(play(city, start, candidate, van, departures, arrivals, wanted).lost.mean())
+        return float(play(city, start, candidate, van, days, wanted).lost.mean())
 
     current, current_cost = routes, cost(routes)
     best, best_cost = current, current_cost

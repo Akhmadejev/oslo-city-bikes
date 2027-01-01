@@ -180,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     plan_parser.add_argument(
         "--detour", type=float, default=1.4, help="road over straight line, used the same way"
     )
-    plan_parser.add_argument("--tries", type=int, default=20_000, help="routes the search tries")
+    plan_parser.add_argument("--tries", type=int, default=12_000, help="routes the search tries")
     plan_parser.add_argument(
         "--film-seconds", type=float, default=30, help="how long the film of the day lasts"
     )

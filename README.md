@@ -50,24 +50,27 @@ So I built a small planner where you say how many bikes each rack starts the day
 
 ![One working day with the van driving its route](docs/example_report/plan.gif)
 
-A working day is played through in quarters of an hour, and a trip is lost when someone finds the rack empty, or full when they come to park.
+The working days of the season are played through again, trip by trip.
+A trip is lost when there is no bike at the rack where it starts, and then that bike never turns up at the other end either.
+It also counts as lost when the rack where it ends is full, and the bike has to be left at another one.
 In the film a rack turns orange when it is empty and blue when it is full.
 The driving times between the racks are from OpenStreetMap, so the van follows the streets and not the straight line.
 The route is found by simulated annealing, which starts from a simple route, tries small changes to it and keeps the ones that help, and to begin with also some that do not, so it does not get stuck on the first decent route.
 
 | Every rack half full in the morning | Trips lost on a working day |
 |---|---:|
-| Nobody moves any bikes | 504 |
-| One van that always drives to where it helps most right now | 371 |
-| One van on the route from the annealing | 315 |
-| Two vans on routes from the annealing | 244 |
+| Nobody moves any bikes | 621 |
+| One van that always drives to where it helps most right now | 463 |
+| One van on the route from the annealing | 373 |
+| Two vans on routes from the annealing | 282 |
 
-That is out of about 4,560 trips, as an average over 200 made-up days that the search never saw.
+That is out of about 4,560 trips a day.
+The search got to look at 40 of the 121 working days, and the numbers are from the other 81.
 The route does what the first map says it should, it takes bikes from Bankplassen, The Hub and Vippetangen vest in the centre and leaves them at Fagerheimgata and the other racks to the north.
 There is a [map of it](docs/example_report/plan_map.png) in the example.
 
 What surprised me is how much the morning matters.
-If every rack starts the day with what it needs, only 250 trips are lost with no van at all, which is better than one van driving all day from a bad start.
+If every rack starts the day with what it needs, only 281 trips are lost with no van at all, which is as good as two vans driving all day from a bad start.
 
 ```
 python -m bysykkel plan
@@ -130,7 +133,7 @@ You run the tests with `pytest`, and they do not need network.
 | Model | Builds the clean tables, with the trips in Oslo time. |
 | Extras | Fetches the weather, the station sizes, the driving times and a map of Oslo, and works out the kind of day for every date. |
 | Report | Writes the key figures, the stations that drain and fill, and four figures. |
-| Plan | Plays through a working day and looks for a route for the van. |
+| Plan | Plays the working days through again and looks for a route for the van. |
 
 The code is in `src/bysykkel/`, with the SQL kept in its own files in `src/bysykkel/sql/`, and the tests are in `tests/`.
 

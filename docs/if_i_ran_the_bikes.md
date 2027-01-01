@@ -20,8 +20,8 @@ In the school holidays the morning rush is smaller even though the day as a whol
 ## The van
 
 I would care most about how the day starts.
-With every rack half full about 500 of 4,560 trips are lost on a working day, and with every rack holding what it needs for the day ahead it is about 250, before anyone has driven anywhere.
-One van on a good route takes the 500 down to about 315, and a second van takes it to about 245.
+With every rack half full about 620 of 4,560 trips are lost on a working day, and with every rack holding what it needs for the day ahead it is about 280, before anyone has driven anywhere.
+One van on a good route takes the 620 down to about 375, and it takes a second van to get to 280.
 
 So I would set the racks up at night when the streets are empty, and use the van in the day for what the night could not fix.
 The route is made for an ordinary working day, so I would make a new one when the forecast is wet or the schools are closed.
