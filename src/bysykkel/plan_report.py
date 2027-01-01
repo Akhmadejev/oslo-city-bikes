@@ -15,10 +15,14 @@ from bysykkel.animation import SECONDS, Film, film_frames, save_gif
 from bysykkel.basemap import Basemap, read_basemap
 from bysykkel.figures import route_map_figure, save_map, search_figure
 
-# The searches look at this many of the working days, picked at random. The routes are
-# compared on the rest, which no search has seen.
-SEARCH_DAYS = 40
-STOPS_SHOWN = 12
+# The searches look at a third of the working days, picked at random. Every try plays all of
+# them through, so fewer days gives more tries in the same time, and a third is still enough
+# to hold both quiet and busy days. The routes are compared on the other two thirds, which
+# no search has seen.
+SEARCH_SHARE = 1 / 3
+STOPS_SHOWN = (
+    12  # the stops in the report, which is about the first two hours; the rest are in the csv
+)
 
 
 @dataclass
@@ -67,7 +71,7 @@ def make_plan(
     con: duckdb.DuckDBPyConnection,
     start: str = "half",
     van: plan.Van | None = None,
-    tries: int = 12_000,
+    tries: int = routes.TRIES,
     seed: int = 1,
     runs: int = 1,
 ) -> Plan:
@@ -83,7 +87,7 @@ def make_plan(
     if trips.count == 0:
         raise ValueError("there are no ordinary working days in the database")
     order = np.random.default_rng(seed).permutation(trips.count)
-    looked_at = min(SEARCH_DAYS, max(trips.count // 2, 1))
+    looked_at = max(round(trips.count * SEARCH_SHARE), 1)
     search_ids = sorted(order[:looked_at])
     test_ids = sorted(order[looked_at:]) or search_ids
     search = trips.on(search_ids, len(city))
@@ -320,11 +324,11 @@ def write_plan(
         out_dir / "plan_search.png", dpi=150
     )
 
-    vans = "one van" if van.count == 1 else f"{van.count} vans"
+    vans = "is one van" if van.count == 1 else f"are {van.count} vans"
     lines = [
         "# A plan for the van",
         "",
-        f"The day starts with {_start_in_words(made.start)}, and there is {vans} with room for "
+        f"The day starts with {_start_in_words(made.start)}, and there {vans} with room for "
         f"{van.size} bikes, driving from {van.first_hour:02d}:00 to {van.last_hour:02d}:00.",
         f"It spends {van.minutes_per_stop:g} minutes at each stop. {_driving_in_words(made)}",
         f"On an ordinary working day people made about {made.wanted_trips:,.0f} trips, and those "
@@ -339,8 +343,9 @@ def write_plan(
         *(_row(way, made.nothing.lost) for way in made.ways[1:]),
         "",
         *_about_the_runs(made),
-        f"The two searches looked at {made.search_days} of the working days and got the same "
-        f"number of tries, and the numbers are averages over the other {made.test_days}.",
+        f"The two searches looked at a third of the working days, {made.search_days} of them, and "
+        "got the same number of tries. "
+        f"The numbers are averages over the other {made.test_days}, which no search has seen.",
         f"When routes are compared, a kilometre of driving counts as {van.cost_per_km:g} of a lost "
         "trip, so that the van does not cross town for a single bike.",
         f'The plan below follows the route from "{made.best.name}", which did best on the days '

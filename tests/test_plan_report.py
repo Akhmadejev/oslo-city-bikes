@@ -38,15 +38,15 @@ def test_the_plan_is_written_with_its_stops_and_figures(read_only_con, tmp_path)
     made = make_plan(read_only_con, start="ready", van=Van(count=2, size=12, last_hour=8), tries=50)
     text = write_plan(made, tmp_path, film_seconds=2).read_text(encoding="utf-8")
     assert "every rack holding what it needs for the day ahead" in text
-    assert "2 vans with room for 12 bikes" in text
+    assert "there are 2 vans with room for 12 bikes" in text
     assert "It spends 8 minutes at each stop." in text
     assert "guessed, at 25 km/h on a road that is 40% longer than the straight line" in text
     assert "30% longer in the rush hours, 07 to 09 and 15 to 18" in text
     assert "a kilometre of driving counts as 0.2 of a lost trip" in text
     assert "| Nobody moves any bikes |" in text
     assert "| Simulated quantum annealing |" in text
-    assert "The two searches looked at 2 of the working days" in text
-    assert "averages over the other 3." in text
+    assert "looked at a third of the working days, 2 of them" in text
+    assert "averages over the other 3, which no search has seen." in text
     assert "The plan below follows the route from" in text
     assert (tmp_path / "plan.csv").read_text(encoding="utf-8").startswith("time,van,station,bikes")
     assert (tmp_path / "plan_map.png").stat().st_size > 0

@@ -14,7 +14,7 @@ A trip is lost when there is no bike at the rack where it starts, or when the ra
 | Simulated quantum annealing | 387 (383 to 391) | 38% | 137 | 1.7 | 51 | 191 |
 
 Each of the two searches was run 5 times with different random numbers. Their rows have the average of the runs, with the best and the worst run in brackets.
-The two searches looked at 40 of the working days and got the same number of tries, and the numbers are averages over the other 81.
+The two searches looked at a third of the working days, 40 of them, and got the same number of tries. The numbers are averages over the other 81, which no search has seen.
 When routes are compared, a kilometre of driving counts as 0.2 of a lost trip, so that the van does not cross town for a single bike.
 The plan below follows the route from "Simulated annealing", which did best on the days the searches looked at.
 

@@ -28,10 +28,20 @@ from bysykkel.plan import (
     targets,
 )
 
-ROUND = 10  # how many racks of each kind the fixed round goes to
-IN_A_ROW = 2  # how many racks of the same kind the fixed round goes to before it turns
-CLOSE = 12  # a new stop is mostly picked among this many stations close to the stops around it
-ANYWHERE = 0.15  # the share of new stops that can be any station in the city
+# The fixed round goes to this many racks of each kind, and to this many of the same kind
+# before it turns. I tried 5 to 20 racks and 1 to 3 in a row. Fewer in a row drives a quarter
+# further, more in a row loses more trips, and with two in a row ten racks lost the fewest.
+ROUND = 10
+IN_A_ROW = 2
+# A new stop is mostly picked among this many stations close to the stops around it. For most
+# racks the twelve closest are within two or three minutes of driving.
+CLOSE = 12
+# The share of new stops that can be any station in the city. It is a guess: often enough
+# that the van can end up across town when that pays, seldom enough that most changes are small.
+ANYWHERE = 0.15
+# How many routes a search tries. The searches have flattened out by then, which the figure
+# of the searches in the plan shows.
+TRIES = 12_000
 
 Routes = list[list[int]]  # for every van, the stations it stops at, in order
 
@@ -191,7 +201,7 @@ def anneal(
     routes: Routes,
     van: Van,
     days: Days,
-    tries: int = 12_000,
+    tries: int = TRIES,
     seed: int = 1,
     warm: float = 1.0,
     cold: float = 0.02,
@@ -201,7 +211,9 @@ def anneal(
     Each try makes one small change. A change for the better is always kept.
     One for the worse is kept now and then, often while the search is warm and
     almost never when it has cooled. warm and cold are how many lost trips a
-    worse route is easily forgiven at the start and at the end.
+    worse route is easily forgiven at the start and at the end. One trip is
+    about what a single change is worth, and a fiftieth of a trip is next to
+    nothing.
     """
     rng = np.random.default_rng(seed)
     judge = _judge(city, start, van, days)
@@ -237,7 +249,7 @@ def quantum_anneal(
     routes: Routes,
     van: Van,
     days: Days,
-    tries: int = 12_000,
+    tries: int = TRIES,
     seed: int = 1,
     copies: int = 4,
     warmth: float = 0.15,
@@ -255,7 +267,9 @@ def quantum_anneal(
     that is only good compared with its closest changes.
 
     It gets the same number of tries as the ordinary annealing, so the two can
-    be compared.
+    be compared. The copies, the warmth and the field are picked by trying a
+    few: more copies and more warmth did worse, since each copy then gets too
+    few of the tries.
     """
     rng = np.random.default_rng(seed)
     judge = _judge(city, start, van, days)

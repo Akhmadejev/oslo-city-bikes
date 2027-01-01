@@ -17,8 +17,8 @@ from bysykkel.figures import BLUE, GRID, INK, MUTED, ORANGE, _bounds, _map_figur
 FINE = "#9e9e9e"  # a rack with both bikes and free places
 SECONDS = 30.0  # how long the film lasts, unless something else is asked for
 TRAIL_MINUTES = 20  # how far back the line behind the van reaches
-FRAME_MS = 80
-LAST_FRAME_MS = 2500
+FRAME_MS = 80  # about twelve pictures a second, which moves evenly and keeps the file small
+LAST_FRAME_MS = 2500  # the film rests on the end of the day before it starts again
 COLOURS = 40  # the greys of the map
 # The colours that have to come through as they are, with a lighter step of each for soft edges.
 MARK_COLOURS = [ORANGE, "#f9b291", BLUE, "#92bef0", INK, "#6b6b6b", FINE, "#ffffff"]

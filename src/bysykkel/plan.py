@@ -27,11 +27,15 @@ import numpy as np
 from bysykkel.db import read_sql
 
 FIRST_MINUTE = 5 * 60  # the day is counted from 05:00, when the night is at its quietest
-STEP_MINUTES = 15
+STEP_MINUTES = (
+    15  # a typical trip takes nine minutes, so most trips end in the step they start in or the next
+)
 STEPS = (24 * 60 - FIRST_MINUTE) // STEP_MINUTES
 EARTH_RADIUS = 6_371_000  # metres
 RUSH_HOURS = ((7, 9), (15, 18))  # the same hours as the rush in the report
-NEARBY = 4  # the racks close by that someone tries when the one they wanted is full
+# The racks close by that someone tries when the one they wanted is full. For most racks the
+# four closest are within 350 metres, which is about as far as I would walk with the bike.
+NEARBY = 4
 
 
 @dataclass(frozen=True)

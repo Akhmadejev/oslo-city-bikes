@@ -58,33 +58,43 @@ The van drives on the real streets, with driving times from OpenStreetMap.
 
 I tried four ways of planning the route, from the simple to the thorough.
 
-| One van, every rack half full in the morning | Trips lost | Km driven | Stops |
+| One van, every rack half full in the morning | Trips lost | Km driven | Trips saved per km |
 |---|---:|---:|---:|
 | Nobody moves any bikes | 621 | | |
-| The same round every day | 440 | 205 | 71 |
-| Always to where it helps most right now | 463 | 166 | 79 |
-| Simulated annealing | 380 (370 to 387) | 142 | 59 |
-| Simulated quantum annealing | 387 (383 to 391) | 137 | 51 |
+| The same round every day | 440 | 205 | 0.9 |
+| Always to where it helps most right now | 463 | 166 | 1.0 |
+| Simulated annealing | 380 (370 to 387) | 142 | 1.7 |
+| Simulated quantum annealing | 387 (383 to 391) | 137 | 1.7 |
 
 - The same round every day goes between the ten racks that gain most bikes and the ten that lose most, two of a kind at a time and always to the closest one, which is what I would have planned from the first map alone.
+  I tried a few sizes of the round, and this one did as well as any without driving further.
 - Always to where it helps most right now looks at the racks as they are and drives to the best next stop.
 - Simulated annealing starts from that route, tries small changes to it and keeps the ones that help, and to begin with also some that do not, so it does not get stuck on the first decent route.
 - Simulated quantum annealing is the same idea with several copies of the route that are slowly pulled together, which is how a quantum annealer is imitated on an ordinary computer.
 
 That is out of about 4,560 trips a day.
-The two searches got to look at 40 of the 121 working days and the same number of tries, and the numbers are from the other 81.
+Trips lost is the number I care about, km driven is what the route costs, and trips saved per km is how much each kilometre buys.
 Driving counts a little too when two routes are compared, so the van does not cross town for a single bike.
 
-Both searches are random, so I ran each of them five times, and their rows have the average with the best and the worst run in brackets.
+The two searches only got to look at a third of the 121 working days, picked at random, and the numbers are from the other two thirds.
+That way a route is not judged on the same days it was fitted to.
+Both searches are random as well, so one run could just be lucky.
+I ran each of them five times, which is not a special number, just enough to see how far apart the runs of the same search land, and their rows have the average with the best and the worst run in brackets.
 
-The two annealings end up close to each other, and both lose far fewer trips than the simple ways while driving less.
-The quantum one gets to a good route faster, but with the same number of tries the ordinary one ends a little lower, which you can see in the [figure of the searches](docs/example_report/plan_search.png).
+![How the two searches improve the route, with one line for every run](docs/example_report/plan_search.png)
+
+Each line is one run, and it shows the best route so far on the days the search looks at.
+The quantum runs get to a good route faster, but the ordinary ones pass them about halfway and end lower.
+On the days no search has seen the gap is small, seven trips on average, and the best and the worst runs of the two overlap.
+The ordinary runs also land further apart, so there is more luck in them.
 I did not expect the quantum one to win on an ordinary computer, but I wanted to see it.
+Both lose far fewer trips than the simple ways while driving less.
 The fixed round surprised me, since it beats the van that always drives to where it helps most, but it drives half as far again as the annealed route to do it.
 The plan follows the route from simulated annealing, which takes bikes from the racks in the centre and leaves them at the racks to the north, and there is a [map of it](docs/example_report/plan_map.png) in the example.
 
 What surprised me is how much the morning matters.
-If every rack starts the day with what it needs, only 281 trips are lost with no van at all, which is better than two vans driving annealed routes all day from a bad start, since they lose about 290.
+If every rack starts the day with what it needs, only 281 trips are lost with no van at all.
+To see what doubling the driving would buy I also gave the bad start a second van, and two vans on annealed routes still lose about 290.
 
 ```
 python -m bysykkel plan --runs 5

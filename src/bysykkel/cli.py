@@ -23,6 +23,7 @@ from bysykkel.plan import Van
 from bysykkel.plan_report import make_plan, write_plan
 from bysykkel.report import station_card, write_report
 from bysykkel.roads import fetch_drive_times, fetch_roads, load_drive_times
+from bysykkel.routes import TRIES
 from bysykkel.weather import fetch_weather, load_weather
 
 # How far the map reaches beyond the outermost stations, in degrees.
@@ -186,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     plan_parser.add_argument(
         "--detour", type=float, default=1.4, help="road over straight line, used the same way"
     )
-    plan_parser.add_argument("--tries", type=int, default=12_000, help="routes the search tries")
+    plan_parser.add_argument("--tries", type=int, default=TRIES, help="routes the search tries")
     plan_parser.add_argument(
         "--runs", type=int, default=1, help="how many times each search is run, with other seeds"
     )
