@@ -123,6 +123,7 @@ def plan_the_van(
     tries: int,
     seed: int,
     film_seconds: float,
+    runs: int,
 ) -> int:
     """Find a route for the van and write the plan."""
     db_path = data_dir / "bysykkel.duckdb"
@@ -131,7 +132,7 @@ def plan_the_van(
         return 1
     con = open_read_only(db_path)
     try:
-        made = make_plan(con, start, van, tries, seed)
+        made = make_plan(con, start, van, tries, seed, runs)
     except ValueError as error:
         print(f"No plan was made: {error}")
         return 1
@@ -146,7 +147,8 @@ def plan_the_van(
     print(f"Trips lost on a working day, out of about {made.wanted_trips:,.0f}:")
     for way in made.ways:
         driven = f", {way.kilometres:,.0f} km" if way.routes else ""
-        print(f"  {way.lost:>5,.0f}  {way.name}{driven}")
+        spread = f", from {way.lowest:,.0f} to {way.highest:,.0f}" if way.lowest is not None else ""
+        print(f"  {way.lost:>5,.0f}  {way.name}{driven}{spread}")
     print(f"The plan follows: {made.best.name}")
     print(f"Plan written to {path}")
     return 0
@@ -186,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     plan_parser.add_argument("--tries", type=int, default=12_000, help="routes the search tries")
     plan_parser.add_argument(
+        "--runs", type=int, default=1, help="how many times each search is run, with other seeds"
+    )
+    plan_parser.add_argument(
         "--film-seconds", type=float, default=30, help="how long the film of the day lasts"
     )
     plan_parser.add_argument("--seed", type=int, default=1)
@@ -216,5 +221,6 @@ def main(argv: list[str] | None = None) -> int:
             args.tries,
             args.seed,
             args.film_seconds,
+            args.runs,
         )
     return run(args.first, args.last, args.data_dir, args.report_dir)

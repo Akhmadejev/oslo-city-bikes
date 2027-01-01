@@ -63,8 +63,8 @@ I tried four ways of planning the route, from the simple to the thorough.
 | Nobody moves any bikes | 621 | | |
 | The same round every day | 440 | 205 | 71 |
 | Always to where it helps most right now | 463 | 166 | 79 |
-| Simulated annealing | 383 | 143 | 64 |
-| Simulated quantum annealing | 391 | 135 | 52 |
+| Simulated annealing | 380 (370 to 387) | 142 | 59 |
+| Simulated quantum annealing | 387 (383 to 391) | 137 | 51 |
 
 - The same round every day goes between the ten racks that gain most bikes and the ten that lose most, two of a kind at a time and always to the closest one, which is what I would have planned from the first map alone.
 - Always to where it helps most right now looks at the racks as they are and drives to the best next stop.
@@ -75,9 +75,11 @@ That is out of about 4,560 trips a day.
 The two searches got to look at 40 of the 121 working days and the same number of tries, and the numbers are from the other 81.
 Driving counts a little too when two routes are compared, so the van does not cross town for a single bike.
 
-The two annealings end up in about the same place, and both lose far fewer trips than the simple ways while driving less.
-The quantum one did not do better, which is what I expected on an ordinary computer, but I wanted to see it.
-Which of the two comes out a few trips ahead changes from run to run, since both are random searches, so I call it a draw.
+Both searches are random, so I ran each of them five times, and their rows have the average with the best and the worst run in brackets.
+
+The two annealings end up close to each other, and both lose far fewer trips than the simple ways while driving less.
+The quantum one gets to a good route faster, but with the same number of tries the ordinary one ends a little lower, which you can see in the [figure of the searches](docs/example_report/plan_search.png).
+I did not expect the quantum one to win on an ordinary computer, but I wanted to see it.
 The fixed round surprised me, since it beats the van that always drives to where it helps most, but it drives half as far again as the annealed route to do it.
 The plan follows the route from simulated annealing, which takes bikes from the racks in the centre and leaves them at the racks to the north, and there is a [map of it](docs/example_report/plan_map.png) in the example.
 
@@ -85,11 +87,12 @@ What surprised me is how much the morning matters.
 If every rack starts the day with what it needs, only 281 trips are lost with no van at all, which is better than two vans driving annealed routes all day from a bad start, since they lose about 290.
 
 ```
-python -m bysykkel plan
+python -m bysykkel plan --runs 5
 python -m bysykkel plan --start ready --vans 2
 python -m bysykkel plan --start my_morning.csv
 ```
 
+The first one is what the table is from, and without `--runs` each search is run once.
 The last one reads the bikes at each rack from a file with the columns `station` and `bikes`.
 How big the van is, how long a stop takes, when it works and how much slower the rush hours are, those are my own guesses and can all be changed, see `python -m bysykkel plan --help`.
 The film lasts half a minute, and `--film-seconds 60` makes a slower one.

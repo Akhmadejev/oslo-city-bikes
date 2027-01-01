@@ -18,9 +18,20 @@ def test_the_plan_compares_the_ways_on_days_no_search_has_seen(read_only_con):
         "Simulated quantum annealing",
     ]
     assert made.nothing.routes == [] and made.nothing.kilometres == 0
-    assert [len(way.history) for way in made.ways[3:]] == [50, 50]
+    assert [[len(history) for history in way.histories] for way in made.ways[3:]] == [[50], [50]]
     assert made.best in made.ways[1:]
     assert made.best.lost <= made.nothing.lost
+
+
+def test_a_search_can_be_run_several_times_and_the_runs_are_averaged(read_only_con, tmp_path):
+    made = make_plan(read_only_con, van=Van(last_hour=8), tries=30, runs=3)
+    annealing = made.ways[3]
+    assert len(annealing.histories) == 3
+    assert annealing.lowest <= annealing.lost <= annealing.highest
+    assert made.ways[1].lowest is None  # the fixed round is the same every time
+    text = write_plan(made, tmp_path, film_seconds=2).read_text(encoding="utf-8")
+    assert "Each of the two searches was run 3 times" in text
+    assert " to " in next(line for line in text.splitlines() if "| Simulated annealing |" in line)
 
 
 def test_the_plan_is_written_with_its_stops_and_figures(read_only_con, tmp_path):
@@ -78,7 +89,10 @@ def test_the_plan_says_when_the_driving_times_are_from_the_road_network(data_dir
     connection.close()
 
 
-def test_the_search_figure_has_a_line_for_each_search_and_one_for_the_greedy_van():
-    histories = {"Simulated annealing": [40.0, 38.0, 35.0], "Quantum": [40.0, 39.0, 37.0]}
+def test_the_search_figure_has_a_line_for_every_run_and_one_for_the_greedy_van():
+    histories = {
+        "Simulated annealing": [[40.0, 38.0, 35.0], [40.0, 37.0, 36.0]],
+        "Quantum": [[40.0, 39.0, 37.0]],
+    }
     fig = figures.search_figure(histories, nothing=60.0, greedy=40.0, days=20)
-    assert len(fig.axes[0].lines) == 3
+    assert len(fig.axes[0].lines) == 4

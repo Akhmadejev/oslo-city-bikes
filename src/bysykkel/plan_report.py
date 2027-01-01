@@ -23,16 +23,25 @@ STOPS_SHOWN = 12
 
 @dataclass
 class Way:
-    """One way of moving the bikes, and how it did."""
+    """One way of moving the bikes, and how it did.
+
+    A search can be run several times with different random numbers. The
+    numbers are then the average of the runs, and the routes are from the run
+    that did best on the days the searches looked at.
+    """
 
     name: str
     routes: routes.Routes
     lost: float  # trips lost per day, on the days no search has seen
-    seen_lost: float  # the same on the days the searches looked at
     kilometres: float  # driven in a day
-    stops: int
-    bikes: int  # bikes it typically moves in a day
-    history: list[float] | None = None  # for a search, the best so far for every try
+    stops: float
+    bikes: float  # bikes it typically moves in a day
+    seen_lost: float  # trips lost with the routes, on the days the searches looked at
+    route_lost: float  # the same on the days no search has seen
+    route_kilometres: float
+    lowest: float | None = None  # the best and the worst run, when there are several
+    highest: float | None = None
+    histories: list[list[float]] | None = None  # for a search, the best so far for every try
 
 
 @dataclass
@@ -43,6 +52,7 @@ class Plan:
     wanted_trips: float  # trips people want to make on a working day
     ways: list[Way]  # no van first, then the simple ways, then the searches
     best: Way  # the one the plan follows, which did best on the days the searches looked at
+    runs: int  # how many times each search was run
     stops: list[dict]  # its stops: time, van, station, bikes left there (or taken)
     search_days: int  # how many working days the searches looked at
     test_days: int  # how many the ways are compared on
@@ -59,8 +69,12 @@ def make_plan(
     van: plan.Van | None = None,
     tries: int = 12_000,
     seed: int = 1,
+    runs: int = 1,
 ) -> Plan:
-    """Find routes in four ways and compare them on days that no search has seen."""
+    """Find routes in four ways and compare them on days that no search has seen.
+
+    runs is how many times each of the two searches is run, every time with other random numbers.
+    """
     van = van or plan.Van()
     city = plan.load_city(con, van)
     bikes = plan.starting_bikes(city, start)
@@ -75,33 +89,61 @@ def make_plan(
     search = trips.on(search_ids, len(city))
     test = trips.on(test_ids, len(city))
 
-    def way(name: str, found: routes.Routes, history: list[float] | None = None) -> Way:
+    def measured(found: routes.Routes) -> dict:
         outcome = plan.play(city, bikes, found, van, test, wanted)
         typical = np.rint(np.median(outcome.moved, axis=1)) if len(outcome.moved) else np.zeros(0)
+        return {
+            "routes": found,
+            "lost": float(outcome.lost.mean()),
+            "seen_lost": float(plan.play(city, bikes, found, van, search, wanted).lost.mean()),
+            "kilometres": plan.driven_kilometres(city, found, van),
+            "stops": len(plan.timetable(city, found, van)),
+            "bikes": int(np.abs(typical).sum() // 2),
+        }
+
+    def way(name: str, found: list[routes.Routes], histories: list | None = None) -> Way:
+        each = [measured(one) for one in found]
+        best_run = min(each, key=lambda run: run["seen_lost"] + van.cost_per_km * run["kilometres"])
+        lost = [run["lost"] for run in each]
         return Way(
             name=name,
-            routes=found,
-            lost=float(outcome.lost.mean()),
-            seen_lost=float(plan.play(city, bikes, found, van, search, wanted).lost.mean()),
-            kilometres=plan.driven_kilometres(city, found, van),
-            stops=len(plan.timetable(city, found, van)),
-            bikes=int(np.abs(typical).sum() // 2),
-            history=history,
+            routes=best_run["routes"],
+            lost=float(np.mean(lost)),
+            kilometres=float(np.mean([run["kilometres"] for run in each])),
+            stops=float(np.mean([run["stops"] for run in each])),
+            bikes=float(np.mean([run["bikes"] for run in each])),
+            seen_lost=best_run["seen_lost"],
+            route_lost=best_run["lost"],
+            route_kilometres=best_run["kilometres"],
+            lowest=min(lost) if len(each) > 1 else None,
+            highest=max(lost) if len(each) > 1 else None,
+            histories=histories,
         )
 
     greedy = routes.greedy_routes(city, bikes, van, search)
-    annealed = routes.anneal(city, bikes, greedy, van, search, tries=tries, seed=seed)
-    quantum = routes.quantum_anneal(city, bikes, greedy, van, search, tries=tries, seed=seed)
+    searches = {
+        "Simulated annealing": routes.anneal,
+        "Simulated quantum annealing": routes.quantum_anneal,
+    }
+    found = {
+        name: [
+            search_for(city, bikes, greedy, van, search, tries=tries, seed=seed + run)
+            for run in range(max(runs, 1))
+        ]
+        for name, search_for in searches.items()
+    }
     ways = [
-        way("Nobody moves any bikes", []),
-        way("The same round every day", routes.fixed_round(city, van)),
-        way("Always to where it helps most right now", greedy),
-        way("Simulated annealing", annealed.routes, annealed.history),
-        way("Simulated quantum annealing", quantum.routes, quantum.history),
+        way("Nobody moves any bikes", [[]]),
+        way("The same round every day", [routes.fixed_round(city, van)]),
+        way("Always to where it helps most right now", [greedy]),
+        *(
+            way(name, [one.routes for one in results], [one.history for one in results])
+            for name, results in found.items()
+        ),
     ]
     # The plan follows the way that did best on the days the searches looked at, so that
     # the days it is tested on have no say in which one is picked.
-    best = min(ways[1:], key=lambda one: one.seen_lost + van.cost_per_km * one.kilometres)
+    best = min(ways[1:], key=lambda one: one.seen_lost + van.cost_per_km * one.route_kilometres)
 
     timetable = plan.timetable(city, best.routes, van)
     moved = plan.play(city, bikes, best.routes, van, test, wanted).moved
@@ -153,6 +195,7 @@ def make_plan(
         wanted_trips=float(city.departures.sum()),
         ways=ways,
         best=best,
+        runs=max(runs, 1),
         stops=stops,
         search_days=len(search_ids),
         test_days=len(test_ids),
@@ -189,14 +232,35 @@ def _seen_and_unseen(made: Plan) -> list[str]:
     """How much the route helps on the days the searches looked at, and on the days they did not."""
     nothing = made.nothing
     seen = 1 - made.best.seen_lost / nothing.seen_lost if nothing.seen_lost else 0.0
-    unseen = _saved(made.best, nothing.lost)
+    unseen = 1 - made.best.route_lost / nothing.lost if nothing.lost else 0.0
     lines = [
         f"On the {made.search_days} days the searches looked at, the route takes away {seen:.0%} "
         f"of the lost trips, and on the days they had not seen it takes away {unseen:.0%}."
     ]
-    if unseen < seen and made.best.history:
+    if unseen < seen and made.best.histories:
         lines.append("So a little of what the search found only fits the days it looked at.")
     return lines
+
+
+def _row(way: Way, nothing: float) -> str:
+    """One way as a row of the table."""
+    lost = f"{way.lost:,.0f}"
+    if way.lowest is not None:
+        lost += f" ({way.lowest:,.0f} to {way.highest:,.0f})"
+    per_km = (nothing - way.lost) / way.kilometres if way.kilometres else 0.0
+    return (
+        f"| {way.name} | {lost} | {_saved(way, nothing):.0%} | {way.kilometres:,.0f} "
+        f"| {per_km:.1f} | {way.stops:.0f} | {way.bikes:.0f} |"
+    )
+
+
+def _about_the_runs(made: Plan) -> list[str]:
+    if made.runs == 1:
+        return []
+    return [
+        f"Each of the two searches was run {made.runs} times with different random numbers. "
+        "Their rows have the average of the runs, with the best and the worst run in brackets.",
+    ]
 
 
 def _bikes_in_words(bikes: int) -> str:
@@ -250,7 +314,7 @@ def write_plan(
     basemap = read_basemap(map_dir) if map_dir is not None else None
     save_map(route_figure(made, basemap), out_dir / "plan_map.png")
     save_gif(film_frames(made.film, basemap, film_seconds), out_dir / "plan.gif")
-    histories = {way.name: way.history for way in made.ways if way.history}
+    histories = {way.name: way.histories for way in made.ways if way.histories}
     greedy = made.ways[2]
     search_figure(histories, made.nothing.seen_lost, greedy.seen_lost, made.search_days).savefig(
         out_dir / "plan_search.png", dpi=150
@@ -268,15 +332,13 @@ def write_plan(
         "A trip is lost when there is no bike at the rack where it starts, or when the rack where "
         "it ends is full and the bike has to be left at another one.",
         "",
-        "| | Trips lost | Lost trips taken away | Km driven | Stops | Bikes moved |",
-        "|---|---:|---:|---:|---:|---:|",
-        f"| {made.nothing.name} | {made.nothing.lost:,.0f} | | | | |",
-        *(
-            f"| {way.name} | {way.lost:,.0f} | {_saved(way, made.nothing.lost):.0%} "
-            f"| {way.kilometres:,.0f} | {way.stops} | {way.bikes} |"
-            for way in made.ways[1:]
-        ),
+        "| | Trips lost | Lost trips taken away | Km driven | Trips saved per km | Stops "
+        "| Bikes moved |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+        f"| {made.nothing.name} | {made.nothing.lost:,.0f} | | | | | |",
+        *(_row(way, made.nothing.lost) for way in made.ways[1:]),
         "",
+        *_about_the_runs(made),
         f"The two searches looked at {made.search_days} of the working days and got the same "
         f"number of tries, and the numbers are averages over the other {made.test_days}.",
         f"When routes are compared, a kilometre of driving counts as {van.cost_per_km:g} of a lost "

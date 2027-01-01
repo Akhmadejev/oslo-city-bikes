@@ -384,21 +384,26 @@ def route_map_figure(
 
 
 def search_figure(
-    histories: dict[str, list[float]], nothing: float, greedy: float, days: int
+    histories: dict[str, list[list[float]]], nothing: float, greedy: float, days: int
 ) -> Figure:
-    """How the lost trips fall as each search tries more routes."""
+    """How the lost trips fall as each search tries more routes, with one line for every run."""
     fig = Figure(figsize=(8, 3.8), layout="constrained")
     ax = fig.subplots()
-    tries = max(len(history) for history in histories.values())
+    every = [history for runs in histories.values() for history in runs]
+    tries = max(len(history) for history in every)
     ax.axhline(greedy, color=MUTED, linewidth=1.3, linestyle=(0, (4, 3)))
     ax.text(tries, greedy, "Always to where it helps most right now", color=MUTED,
             fontsize=9, va="bottom", ha="right")
-    for name, colour in zip(histories, (BLUE, ORANGE), strict=False):
-        history = histories[name]
-        ax.plot(range(1, len(history) + 1), history, color=colour, linewidth=2, label=name)
-    ax.legend(loc="center right", fontsize=9, frameon=False, labelcolor=INK)
-    lowest = min(min(history) for history in histories.values())
-    top = max(greedy, max(history[0] for history in histories.values()))
+    for (name, runs), colour in zip(histories.items(), (BLUE, ORANGE), strict=False):
+        for number, history in enumerate(runs):
+            ax.plot(
+                range(1, len(history) + 1), history, color=colour,
+                linewidth=2 if len(runs) == 1 else 1.2, alpha=1 if len(runs) == 1 else 0.75,
+                label=name if number == 0 else None,
+            )
+    fig.legend(loc="outside lower center", ncols=2, fontsize=9, frameon=False, labelcolor=INK)
+    lowest = min(min(history) for history in every)
+    top = max(greedy, max(history[0] for history in every))
     ax.set_xlim(0, tries)
     ax.set_ylim(lowest * 0.9, top * 1.06 if top > 0 else 1)
     ax.xaxis.set_major_formatter(thousands)
