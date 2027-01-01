@@ -284,11 +284,11 @@ def _name_stations(fig: Figure, ax: Axes, flow: list[dict], count: int) -> None:
         taken.append(best[2])
 
 
-def _map_legend(ax: Axes, loses: str = "Loses bikes", gains: str = "Gains bikes") -> None:
+def _map_legend(ax: Axes) -> None:
     handles = [
         Line2D([], [], marker="o", linestyle="", color=colour, markeredgecolor="white",
                markersize=9, label=label)
-        for colour, label in [(ORANGE, loses), (BLUE, gains)]
+        for colour, label in [(ORANGE, "Loses bikes"), (BLUE, "Gains bikes")]
     ]
     legend = ax.legend(
         handles=handles, loc="upper left", fontsize=9, frameon=True, framealpha=0.92,

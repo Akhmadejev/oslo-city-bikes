@@ -65,7 +65,7 @@ def test_a_pair_without_a_road_is_kept_without_numbers(tmp_path):
         }
 
     path = roads.fetch_drive_times(
-        STATIONS[:2], tmp_path, get_json=no_way_back, pause=lambda s: None
+        STATIONS[:2], tmp_path, get_json=no_way_back, pause=lambda _: None
     )
     assert "2,1,," in path.read_text(encoding="utf-8").splitlines()
     connection = connect()
@@ -77,7 +77,7 @@ def test_a_pair_without_a_road_is_kept_without_numbers(tmp_path):
 def test_an_answer_that_is_not_ok_stops_the_fetch_and_leaves_no_file(tmp_path):
     with pytest.raises(ValueError, match="TooBig"):
         roads.fetch_drive_times(
-            STATIONS, tmp_path, get_json=lambda url: {"code": "TooBig"}, pause=lambda s: None
+            STATIONS, tmp_path, get_json=lambda url: {"code": "TooBig"}, pause=lambda _: None
         )
     assert not (tmp_path / "drive_times.csv").exists()
 
