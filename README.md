@@ -55,23 +55,34 @@ A trip is lost when there is no bike at the rack where it starts, and then that 
 It also counts as lost when the rack where it ends is full, and the bike has to be left at another one.
 In the film a rack turns orange when it is empty and blue when it is full.
 The van drives on the real streets, with driving times from OpenStreetMap.
-The route is found by simulated annealing, which starts from a simple route, tries small changes to it and keeps the ones that help, and to begin with also some that do not, so it does not get stuck on the first decent route.
-Driving counts a little too when two routes are compared, so the van does not cross town for a single bike.
 
-| Every rack half full in the morning | Trips lost on a working day |
-|---|---:|
-| Nobody moves any bikes | 621 |
-| One van that always drives to where it helps most right now | 463 |
-| One van on the route from the annealing | 386 |
-| Two vans on routes from the annealing | 290 |
+I tried four ways of planning the route, from the simple to the thorough.
+
+| One van, every rack half full in the morning | Trips lost | Km driven | Stops |
+|---|---:|---:|---:|
+| Nobody moves any bikes | 621 | | |
+| The same round every day | 440 | 205 | 71 |
+| Always to where it helps most right now | 463 | 166 | 79 |
+| Simulated annealing | 383 | 143 | 64 |
+| Simulated quantum annealing | 391 | 135 | 52 |
+
+- The same round every day goes between the ten racks that gain most bikes and the ten that lose most, two of a kind at a time and always to the closest one, which is what I would have planned from the first map alone.
+- Always to where it helps most right now looks at the racks as they are and drives to the best next stop.
+- Simulated annealing starts from that route, tries small changes to it and keeps the ones that help, and to begin with also some that do not, so it does not get stuck on the first decent route.
+- Simulated quantum annealing is the same idea with several copies of the route that are slowly pulled together, which is how a quantum annealer is imitated on an ordinary computer.
 
 That is out of about 4,560 trips a day.
-The search got to look at 40 of the 121 working days, and the numbers are from the other 81.
-The route does what the first map says it should, it takes bikes from Bankplassen, The Hub and Vippetangen vest in the centre and leaves them at Fagerheimgata and the other racks to the north.
-There is a [map of it](docs/example_report/plan_map.png) in the example.
+The two searches got to look at 40 of the 121 working days and the same number of tries, and the numbers are from the other 81.
+Driving counts a little too when two routes are compared, so the van does not cross town for a single bike.
+
+The two annealings end up in about the same place, and both lose far fewer trips than the simple ways while driving less.
+The quantum one did not do better, which is what I expected on an ordinary computer, but I wanted to see it.
+Which of the two comes out a few trips ahead changes from run to run, since both are random searches, so I call it a draw.
+The fixed round surprised me, since it beats the van that always drives to where it helps most, but it drives half as far again as the annealed route to do it.
+The plan follows the route from simulated annealing, which takes bikes from the racks in the centre and leaves them at the racks to the north, and there is a [map of it](docs/example_report/plan_map.png) in the example.
 
 What surprised me is how much the morning matters.
-If every rack starts the day with what it needs, only 281 trips are lost with no van at all, which is better than two vans driving all day from a bad start.
+If every rack starts the day with what it needs, only 281 trips are lost with no van at all, which is better than two vans driving annealed routes all day from a bad start, since they lose about 290.
 
 ```
 python -m bysykkel plan

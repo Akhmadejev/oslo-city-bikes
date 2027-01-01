@@ -5,13 +5,22 @@ from bysykkel.plan_report import make_plan, write_plan
 from bysykkel.roads import load_drive_times
 
 
-def test_the_plan_compares_three_ways_on_days_the_search_did_not_see(read_only_con):
+def test_the_plan_compares_the_ways_on_days_no_search_has_seen(read_only_con):
     made = make_plan(read_only_con, tries=50)
     assert made.wanted_trips == 11 / 5  # eleven trips on five ordinary working days
-    # With only five days the search gets two of them, and the other three are for the test.
+    # With only five days the searches get two of them, and the other three are for the test.
     assert (made.search_days, made.test_days) == (2, 3)
-    assert made.lost_annealed <= made.lost_nothing
-    assert len(made.history) == 50
+    assert [way.name for way in made.ways] == [
+        "Nobody moves any bikes",
+        "The same round every day",
+        "Always to where it helps most right now",
+        "Simulated annealing",
+        "Simulated quantum annealing",
+    ]
+    assert made.nothing.routes == [] and made.nothing.kilometres == 0
+    assert [len(way.history) for way in made.ways[3:]] == [50, 50]
+    assert made.best in made.ways[1:]
+    assert made.best.lost <= made.nothing.lost
 
 
 def test_the_plan_is_written_with_its_stops_and_figures(read_only_con, tmp_path):
@@ -24,8 +33,10 @@ def test_the_plan_is_written_with_its_stops_and_figures(read_only_con, tmp_path)
     assert "30% longer in the rush hours, 07 to 09 and 15 to 18" in text
     assert "a kilometre of driving counts as 0.2 of a lost trip" in text
     assert "| Nobody moves any bikes |" in text
-    assert "The search looked at 2 of the working days" in text
+    assert "| Simulated quantum annealing |" in text
+    assert "The two searches looked at 2 of the working days" in text
     assert "averages over the other 3." in text
+    assert "The plan below follows the route from" in text
     assert (tmp_path / "plan.csv").read_text(encoding="utf-8").startswith("time,van,station,bikes")
     assert (tmp_path / "plan_map.png").stat().st_size > 0
     assert (tmp_path / "plan_search.png").stat().st_size > 0
@@ -67,6 +78,7 @@ def test_the_plan_says_when_the_driving_times_are_from_the_road_network(data_dir
     connection.close()
 
 
-def test_the_search_figure_shows_the_best_so_far():
-    fig = figures.search_figure([40.0, 38.0, 35.0], nothing=60.0, greedy=40.0, days=20)
-    assert len(fig.axes[0].lines) == 2
+def test_the_search_figure_has_a_line_for_each_search_and_one_for_the_greedy_van():
+    histories = {"Simulated annealing": [40.0, 38.0, 35.0], "Quantum": [40.0, 39.0, 37.0]}
+    fig = figures.search_figure(histories, nothing=60.0, greedy=40.0, days=20)
+    assert len(fig.axes[0].lines) == 3

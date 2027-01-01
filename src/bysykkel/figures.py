@@ -383,25 +383,30 @@ def route_map_figure(
     return fig
 
 
-def search_figure(history: list[float], nothing: float, greedy: float, days: int) -> Figure:
-    """How the lost trips fall as the annealing tries more routes."""
+def search_figure(
+    histories: dict[str, list[float]], nothing: float, greedy: float, days: int
+) -> Figure:
+    """How the lost trips fall as each search tries more routes."""
     fig = Figure(figsize=(8, 3.8), layout="constrained")
     ax = fig.subplots()
-    ax.plot(range(1, len(history) + 1), history, color=BLUE, linewidth=2)
-    ax.axhline(greedy, color=ORANGE, linewidth=1.5, linestyle=(0, (4, 3)))
-    ax.text(len(history), greedy, "Always to where it helps most right now", color=ORANGE,
+    tries = max(len(history) for history in histories.values())
+    ax.axhline(greedy, color=MUTED, linewidth=1.3, linestyle=(0, (4, 3)))
+    ax.text(tries, greedy, "Always to where it helps most right now", color=MUTED,
             fontsize=9, va="bottom", ha="right")
-    ax.text(len(history), history[-1], "Best route so far", color=BLUE, fontsize=9,
-            va="top", ha="right")
-    ax.set_xlim(0, len(history))
-    top = max(greedy, history[0])
-    ax.set_ylim(min(history) * 0.92, top * 1.06 if top > 0 else 1)
+    for name, colour in zip(histories, (BLUE, ORANGE), strict=False):
+        history = histories[name]
+        ax.plot(range(1, len(history) + 1), history, color=colour, linewidth=2, label=name)
+    ax.legend(loc="center right", fontsize=9, frameon=False, labelcolor=INK)
+    lowest = min(min(history) for history in histories.values())
+    top = max(greedy, max(history[0] for history in histories.values()))
+    ax.set_xlim(0, tries)
+    ax.set_ylim(lowest * 0.9, top * 1.06 if top > 0 else 1)
     ax.xaxis.set_major_formatter(thousands)
     ax.set_xlabel("Routes tried", color=MUTED, fontsize=9)
     _tidy(ax)
     _title(
-        ax, "The annealing finds a better route, a little at a time",
-        f"Trips lost per day on the {days} days the search looks at. "
+        ax, "The searches find a better route, a little at a time",
+        f"Trips lost per day on the {days} days the searches look at. "
         f"With no van at all it is {nothing:,.0f}.",
     )
     return fig

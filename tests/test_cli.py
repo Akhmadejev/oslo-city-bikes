@@ -78,8 +78,9 @@ def test_plan_writes_the_route_and_prints_what_it_saves(data_dir, tmp_path, caps
     args = ["--data-dir", str(data_dir), "--report-dir", str(tmp_path / "reports")]
     assert main(["plan", "--tries", "50", "--to-hour", "8", "--film-seconds", "2", *args]) == 0
     out = capsys.readouterr().out
-    assert "nobody moves any bikes" in out
-    assert "the van follows the route from the annealing" in out
+    assert "Nobody moves any bikes" in out
+    assert "Simulated quantum annealing" in out
+    assert "The plan follows:" in out
     for name in ("plan.md", "plan.csv", "plan_map.png", "plan_search.png", "plan.gif"):
         assert (tmp_path / "reports" / name).exists()
 

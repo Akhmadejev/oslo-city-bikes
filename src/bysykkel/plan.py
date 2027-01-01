@@ -11,16 +11,12 @@ and a bike that is not ridden never turns up at the other end. Where the van
 goes is the route, and at each stop a simple rule says how many bikes it takes
 or leaves.
 
-Two routes are made. The first always drives to where it helps most right now.
-The second starts from the first and is improved by simulated annealing, which
-tries small changes to the route, keeps the ones that help, and to begin with
-also some that do not, so that it does not get stuck on the first good route.
+This file plays the days through. The ways of finding a route are in routes.py.
 """
 
 from __future__ import annotations
 
 import csv
-import math
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -36,8 +32,6 @@ STEPS = (24 * 60 - FIRST_MINUTE) // STEP_MINUTES
 EARTH_RADIUS = 6_371_000  # metres
 RUSH_HOURS = ((7, 9), (15, 18))  # the same hours as the rush in the report
 NEARBY = 4  # the racks close by that someone tries when the one they wanted is full
-CLOSE = 12  # a new stop is mostly picked among this many stations close to the stops around it
-ANYWHERE = 0.15  # the share of new stops that can be any station in the city
 
 
 @dataclass(frozen=True)
@@ -87,9 +81,9 @@ class City:
         return np.argsort(distances(self.latitude, self.longitude), axis=1)[:, 1 : NEARBY + 1]
 
     @cached_property
-    def close(self) -> np.ndarray:
-        """For every station, the stations it is quickest to drive to."""
-        return np.argsort(self.minutes, axis=1)[:, 1 : CLOSE + 1]
+    def quickest(self) -> np.ndarray:
+        """For every station, the other stations in the order of how quick they are to drive to."""
+        return np.argsort(self.minutes, axis=1)[:, 1:]
 
 
 def distances(latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
@@ -267,7 +261,7 @@ def load_trips(con: duckdb.DuckDBPyConnection) -> Trips:
     return Trips(day, start, origin, end, destination, count=days)
 
 
-def _arrivals(city: City, route: list[int], van: Van) -> list[float]:
+def arrival_minutes(city: City, route: list[int], van: Van) -> list[float]:
     """The minute of the day when the van reaches each stop of its route.
 
     At every stop it spends the minutes a stop takes and then drives on, and a
@@ -292,7 +286,7 @@ def timetable(city: City, routes: list[list[int]], van: Van) -> list[tuple[int, 
     """
     stops = []
     for number, route in enumerate(routes):
-        for station, minute in zip(route, _arrivals(city, route, van), strict=True):
+        for station, minute in zip(route, arrival_minutes(city, route, van), strict=True):
             if minute >= van.last_hour * 60:
                 break
             stops.append((int(minute - FIRST_MINUTE) // STEP_MINUTES, number, station, int(minute)))
@@ -385,49 +379,6 @@ def play(
     return Outcome(lost, moved, bikes, loads, bikes_by_step, lost_by_step)
 
 
-def greedy_routes(city: City, start: np.ndarray, van: Van, days: Days) -> list[list[int]]:
-    """Routes where each van always drives to the stop that helps most right now.
-
-    The days are played up to where the van is, and it looks at the average of
-    them. For every station it could go to, the bikes it could move there are
-    divided by the minutes it takes, and the best one wins. When nothing is
-    worth the drive the van waits a quarter of an hour.
-    """
-    wanted = targets(city)
-    routes: list[list[int]] = [[] for _ in range(van.count)]
-    free_at = [van.first_hour * 60.0] * van.count
-    while min(free_at) < van.last_hour * 60:
-        number = free_at.index(min(free_at))
-        step = min(int(free_at[number] - FIRST_MINUTE) // STEP_MINUTES, STEPS - 1)
-        now = play(city, start, routes, van, days, wanted, until=step)
-        missing = wanted[step] - now.bikes.mean(axis=0)
-        load = now.loads[:, number].mean()
-        can_move = np.where(
-            missing > 0, np.minimum(missing, load), np.minimum(-missing, van.size - load)
-        )
-        if routes[number]:
-            here = routes[number][-1]
-            leaves = free_at[number] + van.minutes_per_stop
-            minutes = van.minutes_per_stop + city.minutes[here] * van.slowdown(leaves)
-            can_move[here] = 0
-        else:
-            minutes = np.full(len(city), van.minutes_per_stop)
-        for other in range(van.count):  # two vans should not head for the same station
-            if other != number and routes[other]:
-                can_move[routes[other][-1]] = 0
-        best = int(np.argmax(can_move / minutes))
-        if can_move[best] < 1:
-            free_at[number] += STEP_MINUTES
-            continue
-        free_at[number] += minutes[best] if routes[number] else 0.0
-        if free_at[number] >= van.last_hour * 60:
-            break
-        routes[number].append(best)
-        # The times are kept in step with the timetable, which is what the stops are played by.
-        free_at[number] = _arrivals(city, routes[number], van)[-1]
-    return routes
-
-
 def driven_kilometres(city: City, routes: list[list[int]], van: Van) -> float:
     """How far the vans drive between the stops they reach before they are done for the day."""
     total = 0.0
@@ -435,106 +386,6 @@ def driven_kilometres(city: City, routes: list[list[int]], van: Van) -> float:
         reached = [stop[2] for stop in timetable(city, routes, van) if stop[1] == number]
         total += sum(city.kilometres[a, b] for a, b in zip(reached, reached[1:], strict=False))
     return float(total)
-
-
-def _once_in_a_row(route: list[int]) -> list[int]:
-    """The route without a stop at the rack the van is already at."""
-    return [
-        station for place, station in enumerate(route) if not place or station != route[place - 1]
-    ]
-
-
-def _new_stop(city: City, around: list[int], rng: np.random.Generator) -> int:
-    """A station for a new stop, mostly one that is close to the stops around it."""
-    if not around or rng.random() < ANYWHERE:
-        return int(rng.integers(len(city)))
-    return int(rng.choice(city.close[around[rng.integers(len(around))]]))
-
-
-def _changed(routes: list[list[int]], city: City, rng: np.random.Generator) -> list[list[int]]:
-    """A copy of the routes with one small change to one of them."""
-    routes = [list(route) for route in routes]
-    route = routes[rng.integers(len(routes))]
-    kind = rng.integers(5) if len(route) >= 2 else 0
-    if kind == 0:  # a new stop
-        place = int(rng.integers(len(route) + 1))
-        route.insert(place, _new_stop(city, route[max(place - 1, 0) : place + 1], rng))
-    elif kind == 1:  # one stop less
-        route.pop(rng.integers(len(route)))
-    elif kind == 2:  # another station at a stop
-        place = int(rng.integers(len(route)))
-        route[place] = _new_stop(city, route[max(place - 1, 0) : place + 2], rng)
-    elif kind == 3:  # two stops change places
-        first, second = rng.integers(len(route), size=2)
-        route[first], route[second] = route[second], route[first]
-    else:  # a stretch of the route is driven the other way
-        first, second = sorted(rng.integers(len(route) + 1, size=2))
-        route[first:second] = route[first:second][::-1]
-    route[:] = _once_in_a_row(route)
-    return routes
-
-
-@dataclass
-class Search:
-    routes: list[list[int]]  # the best routes that were found
-    lost: float  # trips lost per day with them, on the days the search looked at
-    history: list[float]  # the trips lost with the best routes so far, for every try
-
-
-def anneal(
-    city: City,
-    start: np.ndarray,
-    routes: list[list[int]],
-    van: Van,
-    days: Days,
-    tries: int = 12_000,
-    seed: int = 1,
-    warm: float = 1.0,
-    cold: float = 0.02,
-) -> Search:
-    """Improve the routes by simulated annealing.
-
-    Each try makes one small change. A change for the better is always kept.
-    One for the worse is kept now and then, often while the search is warm and
-    almost never when it has cooled. warm and cold are how many lost trips a
-    worse route is easily forgiven at the start and at the end.
-
-    Routes are compared on the trips they lose, and the kilometres they drive
-    count a little too. At the end every stop that the route does just as well
-    without is taken out.
-    """
-    rng = np.random.default_rng(seed)
-    wanted = targets(city)
-
-    def judge(candidate: list[list[int]]) -> tuple[float, float]:
-        """What a set of routes costs, and the trips it loses."""
-        lost = float(play(city, start, candidate, van, days, wanted).lost.mean())
-        return lost + van.cost_per_km * driven_kilometres(city, candidate, van), lost
-
-    current, (current_cost, current_lost) = routes, judge(routes)
-    best, best_cost, best_lost = current, current_cost, current_lost
-    history = []
-    for attempt in range(tries):
-        temperature = warm * (cold / warm) ** (attempt / max(tries - 1, 1))
-        candidate = _changed(current, city, rng)
-        candidate_cost, candidate_lost = judge(candidate)
-        worse_by = candidate_cost - current_cost
-        if worse_by <= 0 or rng.random() < math.exp(-worse_by / temperature):
-            current, current_cost = candidate, candidate_cost
-            if current_cost < best_cost:
-                best, best_cost, best_lost = current, current_cost, candidate_lost
-        history.append(best_lost)
-    for number in range(len(best)):
-        for place in reversed(range(len(best[number]))):
-            if place >= len(best[number]):
-                continue
-            shorter = [list(route) for route in best]
-            shorter[number].pop(place)
-            shorter[number] = _once_in_a_row(shorter[number])
-            cost, lost = judge(shorter)
-            if cost <= best_cost:
-                best, best_cost, best_lost = shorter, cost, lost
-    return Search(best, best_lost, history)
 
 
 def starting_bikes(city: City, start: str, path_base: Path | None = None) -> np.ndarray:

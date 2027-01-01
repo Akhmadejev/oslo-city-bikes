@@ -5,14 +5,17 @@ It spends 8 minutes at each stop. The driving times are from the road network, w
 On an ordinary working day people made about 4,559 trips, and those days are played through again, trip by trip.
 A trip is lost when there is no bike at the rack where it starts, or when the rack where it ends is full and the bike has to be left at another one.
 
-| | Trips lost | Share of all trips |
-|---|---:|---:|
-| Nobody moves any bikes | 621 | 14% |
-| The van always drives to where it helps most right now | 463 | 10% |
-| The van follows the route from the annealing | 373 | 8% |
+| | Trips lost | Lost trips taken away | Km driven | Stops | Bikes moved |
+|---|---:|---:|---:|---:|---:|
+| Nobody moves any bikes | 621 | | | | |
+| The same round every day | 440 | 29% | 205 | 71 | 132 |
+| Always to where it helps most right now | 463 | 25% | 166 | 79 | 208 |
+| Simulated annealing | 383 | 38% | 143 | 64 | 199 |
+| Simulated quantum annealing | 391 | 37% | 135 | 52 | 178 |
 
-The search looked at 40 of the working days, and the numbers are averages over the other 81.
-The route has 65 stops, is about 239 km long and moves about 215 bikes.
+The two searches looked at 40 of the working days and got the same number of tries, and the numbers are averages over the other 81.
+When routes are compared, a kilometre of driving counts as 0.2 of a lost trip, so that the van does not cross town for a single bike.
+The plan below follows the route from "Simulated annealing", which did best on the days the searches looked at.
 
 ![One working day with the van](plan.gif)
 
@@ -20,10 +23,10 @@ The film is one of those days, where a rack turns orange when it is empty and bl
 
 ![Where the van drives](plan_map.png)
 
-![How the annealing improves the route](plan_search.png)
+![How the two searches improve the route](plan_search.png)
 
-On the 40 days the search looked at, the route takes away 43% of the lost trips, and on the days it had not seen it takes away 40%.
-So a little of what it found only fits the days it looked at.
+On the 40 days the searches looked at, the route takes away 42% of the lost trips, and on the days they had not seen it takes away 38%.
+So a little of what the search found only fits the days it looked at.
 
 ## The first stops
 
@@ -31,16 +34,16 @@ So a little of what it found only fits the days it looked at.
 |---|---|---|
 | 06:00 | Bankplassen | takes 19 |
 | 06:20 | Stavangergata | leaves 10 |
-| 06:31 | Bjølsendumpa | leaves 7 |
-| 06:48 | Vippetangen vest | takes 16 |
-| 07:05 | Fagerheimgata | leaves 12 |
-| 07:20 | Tøyenbekken | takes 14 |
-| 07:37 | Bentsebrugata | leaves 8 |
-| 07:48 | Marcus Thranes gate | leaves 9 |
-| 08:03 | Kirkeristen | takes 18 |
-| 08:26 | Sofienbergparken nord | leaves 11 |
-| 08:39 | Bjørvika | takes 12 |
-| 08:55 | Københavngata busstopp | leaves 9 |
+| 06:29 | Bentsebrugata | leaves 6 |
+| 06:47 | Vippetangen vest | takes 16 |
+| 07:02 | Alexander Kiellands Plass | leaves 6 |
+| 07:14 | Sentrum Scene | takes 8 |
+| 07:28 | Sofienbergparken nord | leaves 10 |
+| 07:37 | Sofienbergparken nordvest | leaves 8 |
+| 07:50 | Tøyenbekken | takes 19 |
+| 08:03 | Landstads gate | leaves 9 |
+| 08:13 | Uelands gate | leaves 8 |
+| 08:27 | Bjørvika | takes 19 |
 
 Every stop is in [plan.csv](plan.csv), where a positive number is bikes the van leaves and a negative number is bikes it takes.
 The number of bikes is what the van typically moves at that stop, since it depends on what the day has been like.

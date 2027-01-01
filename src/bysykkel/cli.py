@@ -144,9 +144,10 @@ def plan_the_van(
         print(f"The roads could not be fetched, so the van is drawn in straight lines ({error})")
     path = write_plan(made, report_dir, data_dir / "basemap", film_seconds)
     print(f"Trips lost on a working day, out of about {made.wanted_trips:,.0f}:")
-    print(f"  {made.lost_nothing:>5,.0f}  nobody moves any bikes")
-    print(f"  {made.lost_greedy:>5,.0f}  the van always drives to where it helps most right now")
-    print(f"  {made.lost_annealed:>5,.0f}  the van follows the route from the annealing")
+    for way in made.ways:
+        driven = f", {way.kilometres:,.0f} km" if way.routes else ""
+        print(f"  {way.lost:>5,.0f}  {way.name}{driven}")
+    print(f"The plan follows: {made.best.name}")
     print(f"Plan written to {path}")
     return 0
 

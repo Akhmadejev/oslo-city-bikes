@@ -1,8 +1,4 @@
-"""The planner is tried on a made-up city of three stations in a row, a kilometre apart.
-
-In the morning someone rides from North to South every quarter of an hour, so the
-bikes pile up in the south and have to be driven back north. Middle is quiet.
-"""
+"""The planner is tried on the made-up town in town.py."""
 
 import numpy as np
 import pytest
@@ -11,49 +7,7 @@ from bysykkel import plan
 from bysykkel.db import connect
 from bysykkel.plan import STEPS, Van
 from bysykkel.roads import load_drive_times
-
-NORTH, MIDDLE, SOUTH = 0, 1, 2
-MORNING = slice(4, 24)  # 06:00 to 11:00
-
-
-def city(capacity=(10, 10, 10), van: Van | None = None) -> plan.City:
-    departures = np.zeros((STEPS, 3))
-    arrivals = np.zeros((STEPS, 3))
-    departures[MORNING, NORTH] = 1
-    arrivals[MORNING, SOUTH] = 1
-    latitude = np.array([59.93, 59.93 - 0.009, 59.93 - 0.018])
-    longitude = np.full(3, 10.75)
-    minutes, kilometres = plan.guessed_drive(latitude, longitude, van or Van(rush=1))
-    return plan.City(
-        ids=["n", "m", "s"],
-        names=["North", "Middle", "South"],
-        latitude=latitude,
-        longitude=longitude,
-        capacity=np.array(capacity),
-        departures=departures,
-        arrivals=arrivals,
-        minutes=minutes,
-        kilometres=kilometres,
-    )
-
-
-def rides(*trips: tuple[int, int, int], days: int = 1) -> plan.Days:
-    """Trips given as (step, from, to), each taking one step, on every one of the days."""
-    step, origin, destination = (np.tile(column, days) for column in zip(*trips, strict=True))
-    log = plan.Trips(
-        day=np.repeat(np.arange(days), len(trips)),
-        start=step,
-        origin=origin,
-        end=step + 1,
-        destination=destination,
-        count=days,
-    )
-    return log.on(list(range(days)), 3)
-
-
-def morning(days: int = 1) -> plan.Days:
-    """The trips of the made-up city: one from North to South in every step of the morning."""
-    return rides(*((step, NORTH, SOUTH) for step in range(MORNING.start, MORNING.stop)), days=days)
+from town import MIDDLE, NORTH, SOUTH, city, morning, rides
 
 
 def test_without_driving_times_the_drive_is_guessed_from_the_straight_line():
@@ -139,15 +93,6 @@ def test_the_first_in_the_queue_gets_the_last_bike():
     assert list(outcome.bikes[0]) == [0, 1, 0]
 
 
-def test_no_bike_is_made_or_lost_on_the_way():
-    town = city()
-    start = np.array([5, 5, 5])
-    days = morning(days=3)
-    routes = plan.greedy_routes(town, start, Van(), days)
-    outcome = plan.play(town, start, routes, Van(), days)
-    assert list(outcome.bikes.sum(axis=1) + outcome.loads.sum(axis=1)) == [15, 15, 15]
-
-
 def test_the_van_moves_what_the_target_asks_for_and_no_more_than_it_holds():
     town = city(capacity=(30, 30, 30))
     start = np.array([15, 15, 15])
@@ -204,75 +149,6 @@ def test_the_vans_are_listed_in_the_order_of_time():
         (1, MIDDLE),
         (0, NORTH),
     ]
-
-
-def test_the_greedy_van_takes_bikes_where_they_pile_up_and_brings_them_back():
-    town = city()
-    start = np.array([5, 5, 5])
-    routes = plan.greedy_routes(town, start, Van(), morning())
-    assert routes[0][:2] == [SOUTH, NORTH]
-    nothing = plan.play(town, start, [], Van(), morning())
-    driven = plan.play(town, start, routes, Van(), morning())
-    assert driven.lost[0] < nothing.lost[0]
-
-
-def test_the_annealing_is_never_worse_than_where_it_started():
-    town = city()
-    start = np.array([5, 5, 5])
-    days = morning(days=2)
-    poor = [[MIDDLE, MIDDLE]]
-    before = plan.play(town, start, poor, Van(), days).lost.mean()
-    found = plan.anneal(town, start, poor, Van(), days, tries=300, seed=3)
-    assert found.lost < before
-    assert len(found.history) == 300
-    assert found.history[-1] < found.history[0]
-    assert found.lost == pytest.approx(
-        plan.play(town, start, found.routes, Van(), days).lost.mean()
-    )
-
-
-def test_a_stop_the_route_does_as_well_without_is_taken_out():
-    town = city()
-    start = np.array([5, 5, 5])
-    # Nobody rides in the morning here, so a van that goes back and forth moves nothing.
-    idle = [[MIDDLE, SOUTH, MIDDLE]]
-    found = plan.anneal(town, start, idle, Van(), rides((70, NORTH, MIDDLE)), tries=0)
-    assert found.routes == [[]]
-
-
-def test_driving_counts_a_little_when_routes_are_compared():
-    town = city()
-    start = np.array([5, 5, 5])
-    cheap = plan.anneal(town, start, [[MIDDLE]], Van(cost_per_km=0), morning(), tries=400, seed=2)
-    dear = plan.anneal(town, start, [[MIDDLE]], Van(cost_per_km=50), morning(), tries=400, seed=2)
-    far, near = (plan.driven_kilometres(town, found.routes, Van()) for found in (cheap, dear))
-    assert near < far
-
-
-def test_a_new_stop_is_mostly_close_to_the_stops_around_it(monkeypatch):
-    monkeypatch.setattr(plan, "ANYWHERE", 0.0)
-    monkeypatch.setattr(plan, "CLOSE", 1)
-    town = city()
-    rng = np.random.default_rng(0)
-    # With one close station each, a stop next to North can only be Middle.
-    assert {plan._new_stop(town, [NORTH], rng) for _ in range(20)} == {MIDDLE}
-
-
-def test_the_van_never_stops_twice_in_a_row_at_the_same_rack():
-    town = city()
-    rng = np.random.default_rng(0)
-    routes = [[NORTH, SOUTH]]
-    for _ in range(300):
-        routes = plan._changed(routes, town, rng)
-        assert all(a != b for a, b in zip(routes[0], routes[0][1:], strict=False))
-
-
-def test_the_same_seed_gives_the_same_route():
-    town = city()
-    start = np.array([5, 5, 5])
-    first = plan.anneal(town, start, [[MIDDLE]], Van(), morning(), tries=200, seed=7)
-    second = plan.anneal(town, start, [[MIDDLE]], Van(), morning(), tries=200, seed=7)
-    assert first.routes == second.routes
 
 
 def test_the_trips_of_the_working_days_are_read_in_the_order_they_started(read_only_con):
