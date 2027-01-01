@@ -1,9 +1,9 @@
 """Driving times between the stations, and the roads a van follows between them.
 
-Both come from OSRM, a free route planner built on OpenStreetMap, so the van
-is not assumed to drive in a straight line through the river and the one-way
-streets. The times are for empty roads. There is no free source for how slow
-the streets of Oslo are in the rush, so that part is left as a guess in plan.py.
+Both come from OSRM, a free route planner built on OpenStreetMap, which knows
+the one-way streets, the speed limits and where the river can be crossed. The
+times are for empty roads. There is no free source for how slow the streets of
+Oslo are in the rush, so that part is left as a guess in plan.py.
 """
 
 from __future__ import annotations

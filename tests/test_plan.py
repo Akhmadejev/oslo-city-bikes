@@ -225,10 +225,46 @@ def test_the_annealing_is_never_worse_than_where_it_started():
     found = plan.anneal(town, start, poor, Van(), days, tries=300, seed=3)
     assert found.lost < before
     assert len(found.history) == 300
-    assert found.history == sorted(found.history, reverse=True)
+    assert found.history[-1] < found.history[0]
     assert found.lost == pytest.approx(
         plan.play(town, start, found.routes, Van(), days).lost.mean()
     )
+
+
+def test_a_stop_the_route_does_as_well_without_is_taken_out():
+    town = city()
+    start = np.array([5, 5, 5])
+    # Nobody rides in the morning here, so a van that goes back and forth moves nothing.
+    idle = [[MIDDLE, SOUTH, MIDDLE]]
+    found = plan.anneal(town, start, idle, Van(), rides((70, NORTH, MIDDLE)), tries=0)
+    assert found.routes == [[]]
+
+
+def test_driving_counts_a_little_when_routes_are_compared():
+    town = city()
+    start = np.array([5, 5, 5])
+    cheap = plan.anneal(town, start, [[MIDDLE]], Van(cost_per_km=0), morning(), tries=400, seed=2)
+    dear = plan.anneal(town, start, [[MIDDLE]], Van(cost_per_km=50), morning(), tries=400, seed=2)
+    far, near = (plan.driven_kilometres(town, found.routes, Van()) for found in (cheap, dear))
+    assert near < far
+
+
+def test_a_new_stop_is_mostly_close_to_the_stops_around_it(monkeypatch):
+    monkeypatch.setattr(plan, "ANYWHERE", 0.0)
+    monkeypatch.setattr(plan, "CLOSE", 1)
+    town = city()
+    rng = np.random.default_rng(0)
+    # With one close station each, a stop next to North can only be Middle.
+    assert {plan._new_stop(town, [NORTH], rng) for _ in range(20)} == {MIDDLE}
+
+
+def test_the_van_never_stops_twice_in_a_row_at_the_same_rack():
+    town = city()
+    rng = np.random.default_rng(0)
+    routes = [[NORTH, SOUTH]]
+    for _ in range(300):
+        routes = plan._changed(routes, town, rng)
+        assert all(a != b for a, b in zip(routes[0], routes[0][1:], strict=False))
 
 
 def test_the_same_seed_gives_the_same_route():

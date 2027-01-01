@@ -175,6 +175,9 @@ def main(argv: list[str] | None = None) -> int:
         "--rush", type=float, default=1.3, help="how many times longer a drive takes in the rush"
     )
     plan_parser.add_argument(
+        "--km-cost", type=float, default=0.2, help="lost trips a kilometre of driving counts as"
+    )
+    plan_parser.add_argument(
         "--speed", type=float, default=25, help="km/h, only used without driving times"
     )
     plan_parser.add_argument(
@@ -201,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             first_hour=args.from_hour,
             last_hour=args.to_hour,
             rush=args.rush,
+            cost_per_km=args.km_cost,
             detour=args.detour,
         )
         return plan_the_van(

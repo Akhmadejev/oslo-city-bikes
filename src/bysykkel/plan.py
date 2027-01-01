@@ -36,6 +36,8 @@ STEPS = (24 * 60 - FIRST_MINUTE) // STEP_MINUTES
 EARTH_RADIUS = 6_371_000  # metres
 RUSH_HOURS = ((7, 9), (15, 18))  # the same hours as the rush in the report
 NEARBY = 4  # the racks close by that someone tries when the one they wanted is full
+CLOSE = 12  # a new stop is mostly picked among this many stations close to the stops around it
+ANYWHERE = 0.15  # the share of new stops that can be any station in the city
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,9 @@ class Van:
     first_hour: int = 6
     last_hour: int = 22
     rush: float = 1.3  # how many times longer a drive takes in the rush hours
+    # How many lost trips a kilometre of driving counts as when routes are compared. It is
+    # small, and it is there so that a detour has to save somebody a trip to be worth it.
+    cost_per_km: float = 0.2
     # These two are only used where there is no driving time from the road network.
     speed: float = 25.0  # km/h through the city
     detour: float = 1.4  # how many times longer the road is than the straight line
@@ -80,6 +85,11 @@ class City:
     def nearby(self) -> np.ndarray:
         """For every station, the closest other stations, the closest first."""
         return np.argsort(distances(self.latitude, self.longitude), axis=1)[:, 1 : NEARBY + 1]
+
+    @cached_property
+    def close(self) -> np.ndarray:
+        """For every station, the stations it is quickest to drive to."""
+        return np.argsort(self.minutes, axis=1)[:, 1 : CLOSE + 1]
 
 
 def distances(latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
@@ -418,23 +428,49 @@ def greedy_routes(city: City, start: np.ndarray, van: Van, days: Days) -> list[l
     return routes
 
 
-def _changed(routes: list[list[int]], stations: int, rng: np.random.Generator) -> list[list[int]]:
+def driven_kilometres(city: City, routes: list[list[int]], van: Van) -> float:
+    """How far the vans drive between the stops they reach before they are done for the day."""
+    total = 0.0
+    for number in range(len(routes)):
+        reached = [stop[2] for stop in timetable(city, routes, van) if stop[1] == number]
+        total += sum(city.kilometres[a, b] for a, b in zip(reached, reached[1:], strict=False))
+    return float(total)
+
+
+def _once_in_a_row(route: list[int]) -> list[int]:
+    """The route without a stop at the rack the van is already at."""
+    return [
+        station for place, station in enumerate(route) if not place or station != route[place - 1]
+    ]
+
+
+def _new_stop(city: City, around: list[int], rng: np.random.Generator) -> int:
+    """A station for a new stop, mostly one that is close to the stops around it."""
+    if not around or rng.random() < ANYWHERE:
+        return int(rng.integers(len(city)))
+    return int(rng.choice(city.close[around[rng.integers(len(around))]]))
+
+
+def _changed(routes: list[list[int]], city: City, rng: np.random.Generator) -> list[list[int]]:
     """A copy of the routes with one small change to one of them."""
     routes = [list(route) for route in routes]
     route = routes[rng.integers(len(routes))]
     kind = rng.integers(5) if len(route) >= 2 else 0
     if kind == 0:  # a new stop
-        route.insert(rng.integers(len(route) + 1), int(rng.integers(stations)))
+        place = int(rng.integers(len(route) + 1))
+        route.insert(place, _new_stop(city, route[max(place - 1, 0) : place + 1], rng))
     elif kind == 1:  # one stop less
         route.pop(rng.integers(len(route)))
     elif kind == 2:  # another station at a stop
-        route[rng.integers(len(route))] = int(rng.integers(stations))
+        place = int(rng.integers(len(route)))
+        route[place] = _new_stop(city, route[max(place - 1, 0) : place + 2], rng)
     elif kind == 3:  # two stops change places
         first, second = rng.integers(len(route), size=2)
         route[first], route[second] = route[second], route[first]
     else:  # a stretch of the route is driven the other way
         first, second = sorted(rng.integers(len(route) + 1, size=2))
         route[first:second] = route[first:second][::-1]
+    route[:] = _once_in_a_row(route)
     return routes
 
 
@@ -442,7 +478,7 @@ def _changed(routes: list[list[int]], stations: int, rng: np.random.Generator) -
 class Search:
     routes: list[list[int]]  # the best routes that were found
     lost: float  # trips lost per day with them, on the days the search looked at
-    history: list[float]  # the best so far, for every try
+    history: list[float]  # the trips lost with the best routes so far, for every try
 
 
 def anneal(
@@ -458,31 +494,47 @@ def anneal(
 ) -> Search:
     """Improve the routes by simulated annealing.
 
-    Each try makes one small change. A change that loses fewer trips is always
-    kept. One that loses more is kept now and then, often while the search is
-    warm and almost never when it has cooled. warm and cold are how many lost
-    trips a worse route is easily forgiven at the start and at the end.
+    Each try makes one small change. A change for the better is always kept.
+    One for the worse is kept now and then, often while the search is warm and
+    almost never when it has cooled. warm and cold are how many lost trips a
+    worse route is easily forgiven at the start and at the end.
+
+    Routes are compared on the trips they lose, and the kilometres they drive
+    count a little too. At the end every stop that the route does just as well
+    without is taken out.
     """
     rng = np.random.default_rng(seed)
     wanted = targets(city)
 
-    def cost(candidate: list[list[int]]) -> float:
-        return float(play(city, start, candidate, van, days, wanted).lost.mean())
+    def judge(candidate: list[list[int]]) -> tuple[float, float]:
+        """What a set of routes costs, and the trips it loses."""
+        lost = float(play(city, start, candidate, van, days, wanted).lost.mean())
+        return lost + van.cost_per_km * driven_kilometres(city, candidate, van), lost
 
-    current, current_cost = routes, cost(routes)
-    best, best_cost = current, current_cost
+    current, (current_cost, current_lost) = routes, judge(routes)
+    best, best_cost, best_lost = current, current_cost, current_lost
     history = []
     for attempt in range(tries):
         temperature = warm * (cold / warm) ** (attempt / max(tries - 1, 1))
-        candidate = _changed(current, len(city), rng)
-        candidate_cost = cost(candidate)
+        candidate = _changed(current, city, rng)
+        candidate_cost, candidate_lost = judge(candidate)
         worse_by = candidate_cost - current_cost
         if worse_by <= 0 or rng.random() < math.exp(-worse_by / temperature):
             current, current_cost = candidate, candidate_cost
             if current_cost < best_cost:
-                best, best_cost = current, current_cost
-        history.append(best_cost)
-    return Search(best, best_cost, history)
+                best, best_cost, best_lost = current, current_cost, candidate_lost
+        history.append(best_lost)
+    for number in range(len(best)):
+        for place in reversed(range(len(best[number]))):
+            if place >= len(best[number]):
+                continue
+            shorter = [list(route) for route in best]
+            shorter[number].pop(place)
+            shorter[number] = _once_in_a_row(shorter[number])
+            cost, lost = judge(shorter)
+            if cost <= best_cost:
+                best, best_cost, best_lost = shorter, cost, lost
+    return Search(best, best_lost, history)
 
 
 def starting_bikes(city: City, start: str, path_base: Path | None = None) -> np.ndarray:

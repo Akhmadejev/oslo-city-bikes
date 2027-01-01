@@ -172,7 +172,7 @@ def _seen_and_unseen(made: Plan) -> list[str]:
 def _bikes_in_words(bikes: int) -> str:
     if bikes > 0:
         return f"leaves {bikes}"
-    return f"takes {-bikes}" if bikes < 0 else "nothing to do"
+    return f"takes {-bikes}" if bikes < 0 else "stops only on some days"
 
 
 def route_figure(made: Plan, basemap: Basemap | None = None) -> Figure:
@@ -251,6 +251,8 @@ def write_plan(
         f"averages over the other {made.test_days}.",
         f"The route has {len(made.stops)} stops, is about {made.kilometres:,.0f} km long and "
         f"moves about {made.bikes_moved} bikes.",
+        f"When routes are compared, a kilometre of driving counts as {van.cost_per_km:g} of a lost "
+        "trip, so that the van does not cross town for a single bike.",
         "",
         "![One working day with the van](plan.gif)",
         "",

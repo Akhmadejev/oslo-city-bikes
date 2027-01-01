@@ -22,6 +22,7 @@ def test_the_plan_is_written_with_its_stops_and_figures(read_only_con, tmp_path)
     assert "It spends 8 minutes at each stop." in text
     assert "guessed, at 25 km/h on a road that is 40% longer than the straight line" in text
     assert "30% longer in the rush hours, 07 to 09 and 15 to 18" in text
+    assert "a kilometre of driving counts as 0.2 of a lost trip" in text
     assert "| Nobody moves any bikes |" in text
     assert "The search looked at 2 of the working days" in text
     assert "averages over the other 3." in text

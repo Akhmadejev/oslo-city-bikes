@@ -54,15 +54,16 @@ The working days of the season are played through again, trip by trip.
 A trip is lost when there is no bike at the rack where it starts, and then that bike never turns up at the other end either.
 It also counts as lost when the rack where it ends is full, and the bike has to be left at another one.
 In the film a rack turns orange when it is empty and blue when it is full.
-The driving times between the racks are from OpenStreetMap, so the van follows the streets and not the straight line.
+The van drives on the real streets, with driving times from OpenStreetMap.
 The route is found by simulated annealing, which starts from a simple route, tries small changes to it and keeps the ones that help, and to begin with also some that do not, so it does not get stuck on the first decent route.
+Driving counts a little too when two routes are compared, so the van does not cross town for a single bike.
 
 | Every rack half full in the morning | Trips lost on a working day |
 |---|---:|
 | Nobody moves any bikes | 621 |
 | One van that always drives to where it helps most right now | 463 |
-| One van on the route from the annealing | 373 |
-| Two vans on routes from the annealing | 282 |
+| One van on the route from the annealing | 386 |
+| Two vans on routes from the annealing | 290 |
 
 That is out of about 4,560 trips a day.
 The search got to look at 40 of the 121 working days, and the numbers are from the other 81.
@@ -70,7 +71,7 @@ The route does what the first map says it should, it takes bikes from Bankplasse
 There is a [map of it](docs/example_report/plan_map.png) in the example.
 
 What surprised me is how much the morning matters.
-If every rack starts the day with what it needs, only 281 trips are lost with no van at all, which is as good as two vans driving all day from a bad start.
+If every rack starts the day with what it needs, only 281 trips are lost with no van at all, which is better than two vans driving all day from a bad start.
 
 ```
 python -m bysykkel plan
@@ -142,7 +143,7 @@ The code is in `src/bysykkel/`, with the SQL kept in its own files in `src/bysyk
 - Trips only show the demand that was met, so a station that was already empty has no departures and one that was already full has no arrivals, and the real problem is bigger than the numbers show.
 - The trip files do not say how many bikes were at a station or when the operator moved bikes around.
 - This is one season, and the school holidays are typed in for 2026 only.
-- The planner makes its days from the same trips, so it has the same blind spot, the driving times are without traffic, and what the van can do is guessed and not from the operator.
+- The planner plays back the same trips, so it has the same blind spot, the driving times are without traffic, and what the van can do is guessed and not from the operator.
 
 ## Data and licence
 
