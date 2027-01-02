@@ -1,2 +1,2 @@
-* text=auto eol=lf
-*.png binary
+# The notebooks are the write-up, so GitHub should not count them as the language of the code.
+*.ipynb linguist-documentation
